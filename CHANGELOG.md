@@ -23,7 +23,8 @@ Initial release.
   and roll messages are read as flavour plus total rather than as a formula table.
 - Client-side volume, mute, and "skip my own messages" preferences.
 - Cost controls: per-message character limit, in-memory LRU response cache, and a choice of
-  the multilingual, turbo and flash models.
+  the Eleven v3, multilingual v2, turbo and flash models. Voice settings are adapted per
+  model, since v3 rejects the similarity knob and only accepts discrete stability steps.
 - Error handling with request timeouts, backoff retries on rate limits and server errors, and
   localized notifications for quota, authentication and voice failures.
 - Macro API on `game.modules.get("foundry-tts").api` and a `foundry-tts.skip` message flag.

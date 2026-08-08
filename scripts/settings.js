@@ -37,6 +37,7 @@ export function registerSettings() {
     type: String,
     default: "eleven_multilingual_v2",
     choices: {
+      eleven_v3: t("Models.V3"),
       eleven_multilingual_v2: t("Models.Multilingual"),
       eleven_flash_v2_5: t("Models.Flash"),
       eleven_turbo_v2_5: t("Models.Turbo")

@@ -12,7 +12,7 @@ Verified on **Foundry VTT v14** (minimum v13). System agnostic.
 - **Trilingual** — interface localized in English, Ukrainian and Russian, with automatic language detection for the spoken text.
 - **Message filtering** — separate toggles for IC, OOC, emotes, system messages, rolls and whispers. Whispered audio is delivered only to the whisper's recipients.
 - **Per-player control** — every player sets their own volume, can mute narration entirely, or skip their own messages.
-- **Cost control** — a character cap per message, a response cache for repeated lines, and a choice between the multilingual, turbo and flash models.
+- **Cost control** — a character cap per message, a response cache for repeated lines, and a choice between the Eleven v3, multilingual v2, turbo and flash models.
 - **Robust error handling** — timeouts, retries with backoff on rate limits and server errors, and localized notifications for quota, auth and voice problems.
 
 ## Installation
@@ -68,12 +68,12 @@ An actor ID survives renames, so it is the most durable key. Names are the easie
 | --- | --- | --- | --- |
 | ElevenLabs API key | Client | — | Credential used for synthesis. Set it on the GM client. |
 | Enable chat narration | World | on | Master switch. |
-| Model | World | Multilingual v2 | Quality vs. speed and cost. |
+| Model | World | Multilingual v2 | Quality vs. speed and cost. Eleven v3, multilingual v2, flash v2.5, turbo v2.5. |
 | Speech language | World | Auto | Force a language or detect it per message. |
 | Fallback voice pool | World | — | Voices for unmapped speakers. |
 | Voice assignments | World | `{}` | Explicit speaker to voice mapping. |
 | Character limit | World | 300 | Truncates long messages; ElevenLabs bills per character. |
-| Stability / Similarity | World | 0.5 / 0.75 | ElevenLabs voice settings. |
+| Stability / Similarity | World | 0.5 / 0.75 | ElevenLabs voice settings. On Eleven v3 similarity is ignored and stability snaps to 0, 0.5 or 1. |
 | Speak IC / OOC / emotes / system | World | on / on / off / off | Which message styles get narrated. |
 | Speak dice rolls | World | off | Reads the roll flavour and total. |
 | Speak whispers | World | off | Audio for a whisper reaches only its recipients and the author. |

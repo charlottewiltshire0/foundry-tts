@@ -4,7 +4,7 @@
   "FOUNDRY_TTS.Settings.enabled.Name": "Enable chat narration",
   "FOUNDRY_TTS.Settings.enabled.Hint": "Master switch for the whole world.",
   "FOUNDRY_TTS.Settings.modelId.Name": "Model",
-  "FOUNDRY_TTS.Settings.modelId.Hint": "Multilingual v2 sounds best; flash and turbo are cheaper and faster.",
+  "FOUNDRY_TTS.Settings.modelId.Hint": "Eleven v3 is the most expressive; multilingual v2 is the safe default; flash and turbo are cheaper and faster. Similarity is ignored on v3, and its stability snaps to low, natural or high.",
   "FOUNDRY_TTS.Settings.language.Name": "Speech language",
   "FOUNDRY_TTS.Settings.language.Hint": "Auto detects Ukrainian, Russian and English from the message text.",
   "FOUNDRY_TTS.Settings.voicePool.Name": "Fallback voice pool",
@@ -36,6 +36,7 @@
   "FOUNDRY_TTS.Settings.muteOwn.Name": "Do not read my own messages",
   "FOUNDRY_TTS.Settings.muteOwn.Hint": "Skips clips generated from messages you sent yourself.",
 
+  "FOUNDRY_TTS.Models.V3": "Eleven v3 (most expressive, alpha)",
   "FOUNDRY_TTS.Models.Multilingual": "Multilingual v2 (best quality)",
   "FOUNDRY_TTS.Models.Flash": "Flash v2.5 (fastest, cheapest)",
   "FOUNDRY_TTS.Models.Turbo": "Turbo v2.5 (balanced)",

@@ -73,6 +73,27 @@ function writeCache(key, value) {
 }
 
 /**
+ * Build the `voice_settings` payload for a model.
+ *
+ * Eleven v3 accepts only three discrete stability values and rejects the v2 similarity
+ * knob, so the continuous slider is snapped to the nearest supported step there.
+ *
+ * @param {string} modelId
+ * @param {number} stability
+ * @param {number} similarityBoost
+ * @returns {{stability: number, similarity_boost?: number}}
+ */
+export function voiceSettingsFor(modelId, stability, similarityBoost) {
+  if (/_v3\b|_v3$/.test(modelId)) {
+    const steps = [0, 0.5, 1];
+    const snapped = steps.reduce((best, step) =>
+      Math.abs(step - stability) < Math.abs(best - stability) ? step : best);
+    return { stability: snapped };
+  }
+  return { stability, similarity_boost: similarityBoost };
+}
+
+/**
  * Synthesize speech. Audio comes back base64 encoded so it can travel over the
  * Foundry socket to every client without a second API call.
  *
@@ -109,7 +130,7 @@ export async function synthesize({
   const body = {
     text,
     model_id: modelId,
-    voice_settings: { stability, similarity_boost: similarityBoost }
+    voice_settings: voiceSettingsFor(modelId, stability, similarityBoost)
   };
   // Only the turbo/flash models accept an explicit language code; v2 auto-detects.
   if (languageCode && /turbo|flash/.test(modelId)) body.language_code = languageCode;

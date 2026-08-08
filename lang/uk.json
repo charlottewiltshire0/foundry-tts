@@ -4,7 +4,7 @@
   "FOUNDRY_TTS.Settings.enabled.Name": "Увімкнути озвучення чату",
   "FOUNDRY_TTS.Settings.enabled.Hint": "Головний вимикач для всього світу.",
   "FOUNDRY_TTS.Settings.modelId.Name": "Модель",
-  "FOUNDRY_TTS.Settings.modelId.Hint": "Multilingual v2 звучить найкраще; flash і turbo дешевші та швидші.",
+  "FOUNDRY_TTS.Settings.modelId.Hint": "Eleven v3 найвиразніша; multilingual v2 — безпечний типовий вибір; flash і turbo дешевші та швидші. На v3 схожість не враховується, а стабільність округлюється до низької, природної або високої.",
   "FOUNDRY_TTS.Settings.language.Name": "Мова озвучення",
   "FOUNDRY_TTS.Settings.language.Hint": "Автовизначення розпізнає українську, російську та англійську за текстом повідомлення.",
   "FOUNDRY_TTS.Settings.voicePool.Name": "Резервний набір голосів",
@@ -36,6 +36,7 @@
   "FOUNDRY_TTS.Settings.muteOwn.Name": "Не читати мої власні повідомлення",
   "FOUNDRY_TTS.Settings.muteOwn.Hint": "Пропускає озвучення повідомлень, які ви надіслали самі.",
 
+  "FOUNDRY_TTS.Models.V3": "Eleven v3 (найвиразніша, альфа)",
   "FOUNDRY_TTS.Models.Multilingual": "Multilingual v2 (найкраща якість)",
   "FOUNDRY_TTS.Models.Flash": "Flash v2.5 (найшвидша й найдешевша)",
   "FOUNDRY_TTS.Models.Turbo": "Turbo v2.5 (збалансована)",
