@@ -1,0 +1,3 @@
+# Normalize to LF in the repository so Foundry and CI see consistent files.
+* text=auto eol=lf
+*.zip binary
