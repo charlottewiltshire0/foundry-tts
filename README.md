@@ -20,7 +20,7 @@ Verified on **Foundry VTT v14** (minimum v13). System agnostic.
 **From a manifest URL** — in Foundry, go to *Add-on Modules → Install Module* and paste:
 
 ```
-https://github.com/your-username/foundry-tts/releases/latest/download/module.json
+https://github.com/charlottewiltshire0/foundry-tts/releases/latest/download/module.json
 ```
 
 **Manually** — download the release archive and extract it into `Data/modules/foundry-tts`, then restart Foundry.

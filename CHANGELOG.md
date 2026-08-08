@@ -28,5 +28,5 @@ Initial release.
   localized notifications for quota, authentication and voice failures.
 - Macro API on `game.modules.get("foundry-tts").api` and a `foundry-tts.skip` message flag.
 
-[Unreleased]: https://github.com/your-username/foundry-tts/compare/v0.1.0...HEAD
-[0.1.0]: https://github.com/your-username/foundry-tts/releases/tag/v0.1.0
+[Unreleased]: https://github.com/charlottewiltshire0/foundry-tts/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/charlottewiltshire0/foundry-tts/releases/tag/v0.1.0
