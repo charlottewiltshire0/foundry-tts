@@ -9,9 +9,11 @@ import { test } from "node:test";
 import {
   detectLanguage,
   hashString,
+  parseApiKeys,
   parseVoiceMap,
   parseVoicePool,
   resolveVoiceId,
+  resolveVoiceRef,
   sanitizeText
 } from "../scripts/speech.js";
 
@@ -47,37 +49,81 @@ test("detectLanguage distinguishes uk, ru and en", () => {
   assert.equal(detectLanguage(""), "en");
 });
 
-test("parseVoiceMap validates shape and trims keys", () => {
-  assert.deepEqual(parseVoiceMap(""), { map: {}, error: null });
-  assert.ok(parseVoiceMap("not json").error); // Exact wording is engine specific.
-  assert.equal(parseVoiceMap("[1,2]").error, 'Expected a JSON object of "speaker": "voiceId" pairs.');
-  const { map, error } = parseVoiceMap('{ "  Bob ": " voice1 ", "ok": 5 }');
-  assert.equal(error, null);
-  assert.deepEqual(map, { bob: "voice1" });
+test("parseVoiceMap reads the speaker = voice format", () => {
+  assert.deepEqual(parseVoiceMap(""), { map: {}, errors: [] });
+
+  const { map, errors } = parseVoiceMap(`
+    # party voices
+    Gandalf = Adam
+    Aragorn: 21m00Tcm4TlvDq8ikWAM
+
+    Bilbo   =   Josh
+  `);
+  assert.deepEqual(errors, []);
+  assert.deepEqual(map, { gandalf: "Adam", aragorn: "21m00Tcm4TlvDq8ikWAM", bilbo: "Josh" });
 });
 
-test("parseVoicePool splits on separators", () => {
-  assert.deepEqual(parseVoicePool(" a ,b;c\n d "), ["a", "b", "c", "d"]);
+test("parseVoiceMap accepts semicolons so it fits a single-line input", () => {
+  const { map, errors } = parseVoiceMap("Gandalf = Adam; Aragorn = Josh");
+  assert.deepEqual(errors, []);
+  assert.deepEqual(map, { gandalf: "Adam", aragorn: "Josh" });
+});
+
+test("parseVoiceMap reports unparsable records without losing the good ones", () => {
+  const { map, errors } = parseVoiceMap("Gandalf = Adam\ngarbage\n= orphan\nBilbo =");
+  assert.deepEqual(map, { gandalf: "Adam" });
+  assert.equal(errors.length, 3);
+  assert.match(errors[0], /garbage/);
+});
+
+test("parseVoicePool splits on separators and keeps multi-word voice names", () => {
+  assert.deepEqual(parseVoicePool(" Adam ,Rachel;Josh\n Old Man "), ["Adam", "Rachel", "Josh", "Old Man"]);
+  assert.deepEqual(parseVoicePool("# nothing but a comment"), []);
   assert.deepEqual(parseVoicePool(""), []);
 });
 
+test("parseApiKeys splits a key pool on any whitespace or punctuation", () => {
+  assert.deepEqual(parseApiKeys("sk_one, sk_two\nsk_three; sk_four"), ["sk_one", "sk_two", "sk_three", "sk_four"]);
+  assert.deepEqual(parseApiKeys("  "), []);
+});
+
+test("resolveVoiceRef turns a voice name into an ID and passes IDs through", () => {
+  const catalog = { adam: "voice-adam", "old man": "voice-old" };
+  assert.equal(resolveVoiceRef("Adam", catalog), "voice-adam");
+  assert.equal(resolveVoiceRef("  OLD MAN ", catalog), "voice-old");
+  assert.equal(resolveVoiceRef("21m00Tcm4TlvDq8ikWAM", catalog), "21m00Tcm4TlvDq8ikWAM");
+  assert.equal(resolveVoiceRef("Adam", {}), "Adam");
+});
+
 test("resolveVoiceId prefers map entries over the pool", () => {
-  const map = { "actor-1": "v1", "user-2": "v2", "gandalf": "v3" };
-  assert.equal(resolveVoiceId({ actorId: "actor-1" }, map, ["pool"]), "v1");
-  assert.equal(resolveVoiceId({ userId: "user-2" }, map, ["pool"]), "v2");
-  assert.equal(resolveVoiceId({ name: "Gandalf" }, map, ["pool"]), "v3");
+  const voiceMap = { "actor-1": "v1", "user-2": "v2", gandalf: "v3" };
+  const options = { voiceMap, voicePool: ["pool"] };
+  assert.equal(resolveVoiceId({ actorId: "actor-1" }, options), "v1");
+  assert.equal(resolveVoiceId({ userId: "user-2" }, options), "v2");
+  assert.equal(resolveVoiceId({ name: "Gandalf" }, options), "v3");
+});
+
+test("resolveVoiceId gives a GM the narrator voice only when speaking as themselves", () => {
+  const options = { gmVoice: "narrator", voicePool: ["p1", "p2"] };
+  assert.equal(resolveVoiceId({ isGM: true, userId: "gm-1", name: "Kate" }, options), "narrator");
+  // Speaking as an actor means the actor's voice, not the narrator's.
+  assert.notEqual(resolveVoiceId({ isGM: true, actorId: "goblin", name: "Goblin" }, options), "narrator");
+  // An explicit assignment still outranks the narrator voice.
+  assert.equal(resolveVoiceId({ isGM: true, name: "Kate" }, { ...options, voiceMap: { kate: "v9" } }), "v9");
+  // Players are unaffected.
+  assert.notEqual(resolveVoiceId({ userId: "user-1" }, options), "narrator");
 });
 
 test("resolveVoiceId is case-insensitive and falls back to a stable pool voice", () => {
-  const map = { gandalf: "v3" };
-  assert.equal(resolveVoiceId({ name: "GANDALF" }, map, ["pool"]), "v3");
-  assert.equal(resolveVoiceId({}, {}, []), null);
+  assert.equal(resolveVoiceId({ name: "GANDALF" }, { voiceMap: { gandalf: "v3" } }), "v3");
+  assert.equal(resolveVoiceId({}, {}), null);
+  assert.equal(resolveVoiceId({ name: "Bob" }, { voicePool: [] }), null);
 
-  const pool = ["p1", "p2"];
-  const first = resolveVoiceId({ name: "Bob", userId: "user-1" }, {}, pool);
-  assert.ok(pool.includes(first));
+  const voicePool = ["p1", "p2"];
+  const first = resolveVoiceId({ name: "Bob", userId: "user-1" }, { voicePool });
+  assert.ok(voicePool.includes(first));
   // Same speaker, different display name -> same pool voice.
-  assert.equal(resolveVoiceId({ userId: "user-1" }, {}, pool), first);
+  assert.equal(resolveVoiceId({ userId: "user-1" }, { voicePool }), first);
 });
 
 test("hashString is deterministic and spreads values", () => {

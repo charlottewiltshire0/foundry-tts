@@ -12,8 +12,12 @@ Initial release.
 
 ### Added
 - Automatic narration of new chat messages through the ElevenLabs text-to-speech API.
-- Multi-voice support: explicit assignments by actor ID, user ID or speaker name, plus a
-  deterministic fallback pool so unmapped speakers keep a consistent voice.
+- Multi-voice support: explicit assignments by actor, user or speaker name in a plain
+  `speaker = voice` format, a dedicated voice for GM narration, and a deterministic
+  fallback pool so unmapped speakers keep a consistent voice. Voices may be referred to
+  by name or ID.
+- Support for several API keys: synthesis fails over to the next key when one runs out
+  of characters, so a table can pool multiple (free) accounts.
 - Single synthesis per message on the active GM client, broadcast to every player over the
   module socket.
 - Localization in English, Ukrainian and Russian, with automatic language detection of the

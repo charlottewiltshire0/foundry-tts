@@ -36,10 +36,15 @@ export function errorKeyForStatus(status, code = "") {
   if (code === "invalid_api_key" || code === "missing_permissions") {
     return "FOUNDRY_TTS.Errors.Unauthorized";
   }
+  if (code === "payment_required" || code === "paid_plan_required") {
+    return "FOUNDRY_TTS.Errors.PaidPlanRequired";
+  }
   switch (status) {
     case 400:
     case 422:
       return "FOUNDRY_TTS.Errors.BadRequest";
+    case 402:
+      return "FOUNDRY_TTS.Errors.PaidPlanRequired";
     case 401:
     case 403:
       return "FOUNDRY_TTS.Errors.Unauthorized";
@@ -52,11 +57,25 @@ export function errorKeyForStatus(status, code = "") {
   }
 }
 
+/**
+ * Errors that mean "this key is finished, try another one" rather than "the request
+ * was wrong". Rotating on these lets a table pool several free accounts.
+ */
+const KEY_EXHAUSTED = new Set([
+  "FOUNDRY_TTS.Errors.QuotaExceeded",
+  "FOUNDRY_TTS.Errors.Unauthorized",
+  "FOUNDRY_TTS.Errors.PaidPlanRequired"
+]);
+
 const cache = new Map();
+
+/** Keys already known to be spent, so later messages skip straight past them. */
+const exhaustedKeys = new Set();
 
 /** Drop every cached clip, used when a voice or model setting changes. */
 export function clearCache() {
   cache.clear();
+  exhaustedKeys.clear();
 }
 
 function readCache(key) {
@@ -94,11 +113,25 @@ export function voiceSettingsFor(modelId, stability, similarityBoost) {
 }
 
 /**
+ * Order a key list so spent keys go last but are still retried eventually — a quota
+ * resets each month, and an account may be topped up mid-session.
+ * @param {string[]} keys
+ * @returns {string[]}
+ */
+export function orderKeys(keys) {
+  const live = keys.filter((key) => !exhaustedKeys.has(key));
+  return live.length ? [...live, ...keys.filter((key) => exhaustedKeys.has(key))] : [...keys];
+}
+
+/**
  * Synthesize speech. Audio comes back base64 encoded so it can travel over the
  * Foundry socket to every client without a second API call.
  *
+ * Several API keys may be supplied; each is tried in turn, and one that reports an
+ * exhausted quota or bad credentials is set aside so later messages skip it.
+ *
  * @param {object} options
- * @param {string} options.apiKey
+ * @param {string|string[]} options.apiKey One key, or a pool to fail over between.
  * @param {string} options.voiceId
  * @param {string} options.text
  * @param {string} options.modelId
@@ -119,7 +152,8 @@ export async function synthesize({
   stability = 0.5,
   similarityBoost = 0.75
 }) {
-  if (!apiKey) throw new ElevenLabsError("FOUNDRY_TTS.Errors.NoApiKey");
+  const keys = orderKeys((Array.isArray(apiKey) ? apiKey : [apiKey]).filter(Boolean));
+  if (!keys.length) throw new ElevenLabsError("FOUNDRY_TTS.Errors.NoApiKey");
   if (!voiceId) throw new ElevenLabsError("FOUNDRY_TTS.Errors.NoVoice");
   if (!text) throw new ElevenLabsError("FOUNDRY_TTS.Errors.EmptyText");
 
@@ -138,12 +172,28 @@ export async function synthesize({
   const url = `${API_ROOT}/text-to-speech/${encodeURIComponent(voiceId)}`
     + `?output_format=${encodeURIComponent(outputFormat)}`;
 
-  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+  let lastError = null;
+  for (const currentKey of keys) {
     try {
-      const response = await send(url, apiKey, { method: "POST", accept: "audio/mpeg", body });
-      const audio = { base64: toBase64(await response.arrayBuffer()), mime: mimeFor(outputFormat) };
+      const audio = await withRetries(() => send(url, currentKey, { method: "POST", accept: "audio/mpeg", body })
+        .then(async (response) => ({ base64: toBase64(await response.arrayBuffer()), mime: mimeFor(outputFormat) })));
+      exhaustedKeys.delete(currentKey); // It worked, so any earlier verdict is stale.
       writeCache(key, audio);
       return audio;
+    } catch (err) {
+      lastError = err;
+      if (!(err instanceof ElevenLabsError) || !KEY_EXHAUSTED.has(err.i18nKey)) throw err;
+      exhaustedKeys.add(currentKey);
+    }
+  }
+  throw lastError ?? new ElevenLabsError("FOUNDRY_TTS.Errors.Network");
+}
+
+/** Retry transient failures — rate limits, server errors and dropped connections. */
+async function withRetries(operation) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await operation();
     } catch (err) {
       const retryable = err instanceof ElevenLabsError
         && (err.status === 429 || err.status >= 500 || err.status === 0);
@@ -151,26 +201,36 @@ export async function synthesize({
       await sleep(err.retryAfterMs || 500 * 2 ** (attempt - 1));
     }
   }
-  /* c8 ignore next */
-  throw new ElevenLabsError("FOUNDRY_TTS.Errors.Network");
 }
 
 /**
- * List the voices available on the account, so a GM can look up ids without
- * leaving Foundry.
- * @param {{apiKey: string}} options
+ * List the voices reachable from the configured keys, so a GM can look them up without
+ * leaving Foundry and so voice names can be used in place of IDs. Voices from every key
+ * are merged; a key that fails is skipped rather than failing the whole listing.
+ *
+ * @param {{apiKey: string|string[]}} options
  * @returns {Promise<Array<{id: string, name: string, labels: object}>>}
- * @throws {ElevenLabsError}
+ * @throws {ElevenLabsError} Only when no key returned anything.
  */
 export async function listVoices({ apiKey }) {
-  if (!apiKey) throw new ElevenLabsError("FOUNDRY_TTS.Errors.NoApiKey");
-  const response = await send(`${API_ROOT}/voices`, apiKey, { method: "GET", accept: "application/json" });
-  const payload = await response.json();
-  return (payload?.voices ?? []).map((voice) => ({
-    id: voice.voice_id,
-    name: voice.name,
-    labels: voice.labels ?? {}
-  }));
+  const keys = orderKeys((Array.isArray(apiKey) ? apiKey : [apiKey]).filter(Boolean));
+  if (!keys.length) throw new ElevenLabsError("FOUNDRY_TTS.Errors.NoApiKey");
+
+  const byId = new Map();
+  let lastError = null;
+  for (const key of keys) {
+    try {
+      const response = await send(`${API_ROOT}/voices`, key, { method: "GET", accept: "application/json" });
+      const payload = await response.json();
+      for (const voice of payload?.voices ?? []) {
+        byId.set(voice.voice_id, { id: voice.voice_id, name: voice.name, labels: voice.labels ?? {} });
+      }
+    } catch (err) {
+      lastError = err;
+    }
+  }
+  if (!byId.size && lastError) throw lastError;
+  return [...byId.values()];
 }
 
 /** Perform one HTTP call, converting transport and HTTP failures into ElevenLabsError. */

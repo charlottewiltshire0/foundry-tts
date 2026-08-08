@@ -9,11 +9,22 @@
 
 import { MODULE_ID, SOCKET_EVENT, registerSettings, setting } from "./settings.js";
 import { ElevenLabsError, listVoices, synthesize } from "./elevenlabs.js";
-import { detectLanguage, parseVoiceMap, parseVoicePool, resolveVoiceId, sanitizeText } from "./speech.js";
+import {
+  detectLanguage,
+  parseApiKeys,
+  parseVoiceMap,
+  parseVoicePool,
+  resolveVoiceId,
+  resolveVoiceRef,
+  sanitizeText
+} from "./speech.js";
 
 /** Serializes synthesis (GM) and playback (everyone) so clips never overlap. */
 let synthesisQueue = Promise.resolve();
 let playbackQueue = Promise.resolve();
+
+/** Lower cased voice name to voice ID, so settings may name a voice instead of an ID. */
+let voiceCatalog = {};
 
 /** Timestamp of the last notification per error key, used to throttle toast spam. */
 const lastNotified = new Map();
@@ -26,9 +37,29 @@ Hooks.once("init", () => {
 
 Hooks.once("ready", () => {
   game.socket.on(SOCKET_EVENT, onSocketMessage);
-  if (game.user.isGM && !setting("apiKey")) notify("info", "FOUNDRY_TTS.Errors.NoApiKey");
   console.log(`${MODULE_ID} | ready`);
+  if (!game.users.activeGM?.isSelf) return;
+  if (apiKeys().length) refreshVoiceCatalog();
+  else notify("info", "FOUNDRY_TTS.Errors.NoApiKey");
 });
+
+/** The configured API keys, in the order they should be tried. */
+function apiKeys() {
+  return parseApiKeys(setting("apiKeys"));
+}
+
+/**
+ * Load the account's voices so settings can name a voice instead of quoting its ID.
+ * A failure is not fatal: names stay unresolved and IDs keep working.
+ */
+async function refreshVoiceCatalog() {
+  try {
+    const voices = await listVoices({ apiKey: apiKeys() });
+    voiceCatalog = Object.fromEntries(voices.map((voice) => [voice.name.trim().toLowerCase(), voice.id]));
+  } catch (err) {
+    console.warn(`${MODULE_ID} | could not load the voice catalog`, err);
+  }
+}
 
 Hooks.on("createChatMessage", (message, _options, userId) => {
   // Only the designated GM synthesizes; every other client waits for the socket.
@@ -41,7 +72,8 @@ Hooks.on("createChatMessage", (message, _options, userId) => {
   const speaker = {
     actorId: message.speaker?.actor ?? null,
     userId: message.author?.id ?? userId ?? null,
-    name: message.alias ?? message.speaker?.alias ?? message.author?.name ?? ""
+    name: message.alias ?? message.speaker?.alias ?? message.author?.name ?? "",
+    isGM: message.author?.isGM ?? false
   };
 
   // A whispered line stays private: only its recipients (and the author) may hear the clip.
@@ -109,15 +141,21 @@ export async function speak(text, { speaker = {}, voiceId = null, sourceUserId =
   const clean = sanitizeText(text);
   if (!clean) throw new ElevenLabsError("FOUNDRY_TTS.Errors.EmptyText");
 
-  const { map, error } = parseVoiceMap(setting("voiceMap"));
-  if (error) notify("error", "FOUNDRY_TTS.Errors.VoiceMap", error);
+  const { map, errors } = parseVoiceMap(setting("voiceMap"));
+  if (errors.length) notify("error", "FOUNDRY_TTS.Errors.VoiceMap", errors.join(" "));
 
-  const voice = voiceId ?? resolveVoiceId(speaker, map, parseVoicePool(setting("voicePool")));
-  if (!voice) throw new ElevenLabsError("FOUNDRY_TTS.Errors.NoVoice");
+  const reference = voiceId ?? resolveVoiceId(speaker, {
+    voiceMap: map,
+    voicePool: parseVoicePool(setting("voicePool")),
+    gmVoice: setting("gmVoice")
+  });
+  if (!reference) throw new ElevenLabsError("FOUNDRY_TTS.Errors.NoVoice");
+  // Settings may name a voice rather than quote its ID; the catalog maps one to the other.
+  const voice = resolveVoiceRef(reference, voiceCatalog);
 
   const configured = setting("language");
   const audio = await synthesize({
-    apiKey: setting("apiKey"),
+    apiKey: apiKeys(),
     voiceId: voice,
     text: clean,
     modelId: setting("modelId"),
@@ -190,14 +228,15 @@ function interfaceVolume() {
 }
 
 /**
- * Fetch the account's voices and log them as a table — the quickest way for a GM to
- * copy voice ids into the settings. Also returns them for macro use.
+ * Fetch the voices reachable from every configured key and log them as a table — the
+ * quickest way for a GM to see what names they can use. Refreshes the name catalog too.
  * @returns {Promise<Array<{id: string, name: string, labels: object}>>}
  */
 async function fetchVoices() {
   try {
-    const voices = await listVoices({ apiKey: setting("apiKey") });
-    console.table(voices.map(({ id, name }) => ({ id, name })));
+    const voices = await listVoices({ apiKey: apiKeys() });
+    voiceCatalog = Object.fromEntries(voices.map((voice) => [voice.name.trim().toLowerCase(), voice.id]));
+    console.table(voices.map(({ id, name }) => ({ name, id })));
     return voices;
   } catch (err) {
     reportError(err);

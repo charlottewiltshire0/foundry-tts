@@ -29,6 +29,7 @@ test("voiceSettingsFor snaps v3 stability and drops similarity", () => {
 
 test("errorKeyForStatus maps API status codes to localization keys", () => {
   assert.equal(errorKeyForStatus(401), "FOUNDRY_TTS.Errors.Unauthorized");
+  assert.equal(errorKeyForStatus(402), "FOUNDRY_TTS.Errors.PaidPlanRequired");
   assert.equal(errorKeyForStatus(403), "FOUNDRY_TTS.Errors.Unauthorized");
   assert.equal(errorKeyForStatus(404), "FOUNDRY_TTS.Errors.VoiceNotFound");
   assert.equal(errorKeyForStatus(422), "FOUNDRY_TTS.Errors.BadRequest");
@@ -41,4 +42,5 @@ test("errorKeyForStatus prefers the ElevenLabs detail code over the status", () 
   assert.equal(errorKeyForStatus(401, "quota_exceeded"), "FOUNDRY_TTS.Errors.QuotaExceeded");
   assert.equal(errorKeyForStatus(400, "voice_not_found"), "FOUNDRY_TTS.Errors.VoiceNotFound");
   assert.equal(errorKeyForStatus(400, "invalid_api_key"), "FOUNDRY_TTS.Errors.Unauthorized");
+  assert.equal(errorKeyForStatus(400, "paid_plan_required"), "FOUNDRY_TTS.Errors.PaidPlanRequired");
 });

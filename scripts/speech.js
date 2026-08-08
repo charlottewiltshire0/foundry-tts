@@ -73,41 +73,78 @@ export function detectLanguage(text) {
 }
 
 /**
- * Parse the JSON voice map held in settings. Keys are lower cased so lookups by
- * speaker name are case insensitive; a bad document yields an empty map plus a reason.
+ * Parse the speaker-to-voice assignments. One assignment per record, `speaker = voice`,
+ * which is far easier to hand-edit than JSON. Records are separated by a newline or a
+ * semicolon, so the whole map still fits Foundry's single-line settings input:
+ *
+ *     Gandalf = Adam; Aragorn = Josh
+ *     Gandalf: 21m00Tcm4TlvDq8ikWAM
+ *     # a comment
+ *
+ * Either `=` or `:` separates the pair, blank records and `#` comments are ignored, and
+ * the voice may be a voice ID or a voice name from the account (resolved later against
+ * the catalog). Speaker keys are lower cased so lookups are case insensitive.
  *
  * @param {string} raw
- * @returns {{map: Record<string, string>, error: string|null}}
+ * @returns {{map: Record<string, string>, errors: string[]}} `errors` lists unparsable records.
  */
 export function parseVoiceMap(raw) {
-  const source = String(raw ?? "").trim();
-  if (!source) return { map: {}, error: null };
-  let parsed;
-  try {
-    parsed = JSON.parse(source);
-  } catch (err) {
-    return { map: {}, error: err.message };
-  }
-  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
-    return { map: {}, error: "Expected a JSON object of \"speaker\": \"voiceId\" pairs." };
-  }
   const map = {};
-  for (const [key, value] of Object.entries(parsed)) {
-    if (typeof value !== "string" || !value.trim()) continue;
-    map[key.trim().toLowerCase()] = value.trim();
+  const errors = [];
+
+  for (const record of String(raw ?? "").split(/[\n;]+/)) {
+    const line = record.trim();
+    if (!line || line.startsWith("#")) continue;
+
+    const separator = line.search(/[=:]/);
+    const speaker = separator > 0 ? line.slice(0, separator).trim().toLowerCase() : "";
+    const voice = separator > 0 ? line.slice(separator + 1).trim() : "";
+    if (!speaker || !voice) {
+      errors.push(`"${line}" — expected "speaker = voice".`);
+      continue;
+    }
+    map[speaker] = voice;
   }
-  return { map, error: null };
+  return { map, errors };
 }
 
 /**
- * Split a comma, semicolon or newline separated voice id list into a clean pool.
+ * Split a comma, semicolon or newline separated voice list into a clean pool.
+ * Entries may be voice IDs or voice names.
  * @param {string} raw
  * @returns {string[]}
  */
 export function parseVoicePool(raw) {
   return String(raw ?? "")
+    .split(/[\n,;]+/)
+    .map((entry) => entry.trim())
+    .filter((entry) => entry && !entry.startsWith("#"));
+}
+
+/**
+ * Split a list of API keys. Several keys let a table spread synthesis across accounts and
+ * survive one of them running out of characters.
+ * @param {string} raw
+ * @returns {string[]}
+ */
+export function parseApiKeys(raw) {
+  return String(raw ?? "")
     .split(/[\s,;]+/)
-    .filter(Boolean);
+    .map((key) => key.trim())
+    .filter((key) => key && !key.startsWith("#"));
+}
+
+/**
+ * Turn a configured voice reference into a real voice ID. Users may write either the ID
+ * or the voice's name as shown in their ElevenLabs account.
+ *
+ * @param {string} reference
+ * @param {Record<string, string>} catalog Lower cased voice name to voice ID.
+ * @returns {string} The resolved ID, or the reference unchanged when it is not a known name.
+ */
+export function resolveVoiceRef(reference, catalog = {}) {
+  const value = String(reference ?? "").trim();
+  return catalog[value.toLowerCase()] ?? value;
 }
 
 /**
@@ -127,16 +164,23 @@ export function hashString(value) {
 }
 
 /**
- * Pick the voice for a speaker. Explicit map entries win, checked from the most
- * specific identity to the least: actor id, then user id, then displayed name.
- * Unmapped speakers are spread deterministically across the fallback pool.
+ * Pick the voice for a speaker, in order of decreasing specificity:
+ *   1. an explicit assignment for the actor ID, the user ID, or the displayed name
+ *   2. the dedicated narrator voice, when a GM speaks without a character
+ *   3. a deterministic slot in the fallback pool
  *
- * @param {{actorId?: string|null, userId?: string|null, name?: string|null}} speaker
- * @param {Record<string, string>} voiceMap
- * @param {string[]} voicePool
- * @returns {string|null} An ElevenLabs voice id, or null when nothing is configured.
+ * @param {object} speaker
+ * @param {string|null} [speaker.actorId]
+ * @param {string|null} [speaker.userId]
+ * @param {string|null} [speaker.name]
+ * @param {boolean} [speaker.isGM] Whether the author is a game master.
+ * @param {object} [options]
+ * @param {Record<string, string>} [options.voiceMap]
+ * @param {string[]} [options.voicePool]
+ * @param {string} [options.gmVoice] Voice for GM narration.
+ * @returns {string|null} A voice reference, or null when nothing is configured.
  */
-export function resolveVoiceId(speaker, voiceMap = {}, voicePool = []) {
+export function resolveVoiceId(speaker, { voiceMap = {}, voicePool = [], gmVoice = "" } = {}) {
   const keys = [speaker?.actorId, speaker?.userId, speaker?.name]
     .filter(Boolean)
     .map((key) => String(key).trim().toLowerCase())
@@ -145,6 +189,8 @@ export function resolveVoiceId(speaker, voiceMap = {}, voicePool = []) {
   for (const key of keys) {
     if (voiceMap[key]) return voiceMap[key];
   }
+  // A GM speaking in their own voice is the narrator; speaking as an actor is not.
+  if (speaker?.isGM && !speaker?.actorId && gmVoice) return gmVoice;
   if (!voicePool.length) return null;
   // Seed on the most stable identity available so re-naming a token keeps the voice.
   return voicePool[hashString(keys[0] ?? "") % voicePool.length];

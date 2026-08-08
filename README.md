@@ -29,44 +29,45 @@ https://github.com/charlottewiltshire0/foundry-tts/releases/latest/download/modu
 
 1. Create an ElevenLabs API key at <https://elevenlabs.io/app/settings/api-keys>.
 2. Enable the module in your world, then open *Configure Settings → Foundry TTS*.
-3. Paste the key into **ElevenLabs API key**. The key is stored client-side on the GM machine only — it never enters the world database, so players cannot read it.
-4. Add at least one voice ID to **Fallback voice pool**, or map voices explicitly (below).
+3. Paste the key into **ElevenLabs API keys**. You may list several, separated by commas — synthesis moves to the next key when one runs out of characters, which lets a table pool a few free accounts. Keys are stored client-side on the GM machine only, never in the world database.
+4. Add at least one voice to **Fallback voice pool**, or assign voices explicitly (below).
 
-To find your voice IDs, run this in the browser console (F12) as GM:
+Voices can be referred to by **name** as it appears in your ElevenLabs account, not just by ID. The module loads the voice list on startup and translates names to IDs. To see what's available, run this in the browser console (F12) as GM:
 
 ```js
 game.modules.get("foundry-tts").api.listVoices();
 ```
 
-It prints a table of every voice on your account with its ID.
-
 ## Assigning voices
 
-**Fallback voice pool** — a comma separated list, e.g.
+**Voice assignments** — one per line, `speaker = voice`:
 
 ```
-21m00Tcm4TlvDq8ikWAM, AZnzlk1XvdvUeBnXmlld, EXAVITQu4vr4xnSDxMaL
+Gandalf = Adam
+Aragorn = Josh
+# an actor ID works too, and survives renames
+vX9k2mQpLr4TnB8w = Rachel
 ```
 
-Any speaker without an explicit assignment is hashed onto one of these voices and always gets that same one.
+Semicolons work as well, so the whole map fits Foundry's single-line input: `Gandalf = Adam; Aragorn = Josh`. A colon may replace the `=`, and `#` starts a comment. The left side matches an actor name, a user name, an actor ID or a user ID (case insensitive); the right side is a voice name or ID.
 
-**Voice assignments (JSON)** — for exact control. Keys may be an actor ID, a user ID, or a speaker's displayed name (case insensitive); the first match wins in that order:
+**Game master voice** — a single voice for narration. It applies when a GM writes as themselves; when a GM speaks as an actor, that actor's voice wins.
 
-```json
-{
-  "Gandalf": "21m00Tcm4TlvDq8ikWAM",
-  "Aragorn": "AZnzlk1XvdvUeBnXmlld",
-  "vX9k2mQpLr4TnB8w": "EXAVITQu4vr4xnSDxMaL"
-}
+**Fallback voice pool** — comma separated, for everyone left unassigned:
+
+```
+Adam, Rachel, Josh, Old Man
 ```
 
-An actor ID survives renames, so it is the most durable key. Names are the easiest to write.
+Each unassigned speaker is hashed onto one of these and always gets that same voice.
+
+Resolution order: explicit assignment → GM voice (for GM narration) → fallback pool.
 
 ## Settings reference
 
 | Setting | Scope | Default | Purpose |
 | --- | --- | --- | --- |
-| ElevenLabs API key | Client | — | Credential used for synthesis. Set it on the GM client. |
+| ElevenLabs API keys | Client | — | One or more credentials, tried in order. Set on the GM client. |
 | Enable chat narration | World | on | Master switch. |
 | Model | World | Multilingual v2 | Quality vs. speed and cost. Eleven v3, multilingual v2, flash v2.5, turbo v2.5. |
 | Speech language | World | Auto | Force a language or detect it per message. |
@@ -108,10 +109,10 @@ await api.speak("Who goes there?", { speaker: { name: "Gandalf" } });
 // Utilities.
 api.listVoices();
 api.sanitizeText("<p>Hello <b>there</b></p>"); // -> "Hello there"
-api.resolveVoiceId({ name: "Gandalf" }, voiceMap, voicePool);
+api.resolveVoiceId({ name: "Gandalf" }, { voiceMap, voicePool, gmVoice });
 ```
 
-`speak` must be called from the GM client, since that is where the API key lives.
+`speak` must be called from the GM client, since that is where the API keys live.
 
 ## How it works
 
@@ -137,7 +138,7 @@ Requests are serialized so clips never overlap, and identical text with identica
 ## Privacy and cost
 
 - The text of narrated messages is sent to ElevenLabs. Whisper narration is off by default; when enabled, the whispered text is sent to ElevenLabs too, though the audio only reaches the whisper's recipients.
-- The API key stays in the GM browser's local storage and is never written to the world.
+- The API keys stay in the GM browser's local storage and are never written to the world.
 - Each narrated message costs characters against your ElevenLabs plan. Use the character limit, keep noisy message types off, and prefer Flash v2.5 to reduce spend.
 
 ## Troubleshooting
@@ -145,7 +146,8 @@ Requests are serialized so clips never overlap, and identical text with identica
 | Symptom | Cause |
 | --- | --- |
 | Nothing is spoken | No GM is connected — synthesis needs an active GM. |
-| "The API key was rejected" | Wrong key, or the key lacks text-to-speech permission. |
+| "The API key was rejected" | Wrong key, or the key lacks text-to-speech permission. A key that fails this way is set aside and the next one is tried. |
+| A voice name is not recognised | The catalog could not load. Run `api.listVoices()` to refresh it, or use the voice ID instead. |
 | "No voice is assigned" | Both the voice map and the fallback pool are empty. |
 | Audio fails on first message | Browser autoplay policy; click anywhere in the window once. |
 | Only the GM hears audio | Other clients have muted narration, or their volume is at zero. |

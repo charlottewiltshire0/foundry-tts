@@ -27,9 +27,10 @@ function register(key, data) {
 }
 
 export function registerSettings() {
-  // Client scope keeps the key in this browser's local storage only, so it is never
-  // written to the world database where every connected player could read it back.
-  register("apiKey", { scope: "client", type: String, default: "" });
+  // Client scope keeps the keys in this browser's local storage only, so they are never
+  // written to the world database where every connected player could read them back.
+  // Several keys may be listed; synthesis fails over when one runs out of characters.
+  register("apiKeys", { scope: "client", type: String, default: "", onChange: clearCache });
 
   register("enabled", { type: Boolean, default: true });
 
@@ -57,16 +58,19 @@ export function registerSettings() {
     onChange: clearCache
   });
 
+  // Voice for the GM's own narration, used when a GM speaks without an actor.
+  register("gmVoice", { type: String, default: "", onChange: clearCache });
+
   register("voicePool", { type: String, default: "", onChange: clearCache });
 
   register("voiceMap", {
     type: String,
-    default: "{}",
+    default: "",
     onChange: (value) => {
       clearCache();
-      const { error } = parseVoiceMap(value);
-      if (error) {
-        ui.notifications?.error(`${game.i18n.localize(t("Errors.VoiceMap"))} ${error}`);
+      const { errors } = parseVoiceMap(value);
+      if (errors.length) {
+        ui.notifications?.error(`${game.i18n.localize(t("Errors.VoiceMap"))} ${errors.join(" ")}`);
       }
     }
   });
