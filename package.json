@@ -1,0 +1,10 @@
+{
+  "name": "foundry-tts",
+  "private": true,
+  "type": "module",
+  "description": "FoundryVTT module that voices chat messages through the ElevenLabs API.",
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "license": "MIT"
+}

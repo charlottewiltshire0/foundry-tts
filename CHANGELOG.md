@@ -1,0 +1,31 @@
+# Changelog
+
+All notable changes to this project are documented here.
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [0.1.0] — 2026-08-08
+
+Initial release.
+
+### Added
+- Automatic narration of new chat messages through the ElevenLabs text-to-speech API.
+- Multi-voice support: explicit assignments by actor ID, user ID or speaker name, plus a
+  deterministic fallback pool so unmapped speakers keep a consistent voice.
+- Single synthesis per message on the active GM client, broadcast to every player over the
+  module socket.
+- Localization in English, Ukrainian and Russian, with automatic language detection of the
+  spoken text.
+- Per-message-style toggles for in-character, out-of-character, emote, system, roll and
+  whisper messages.
+- Client-side volume, mute, and "skip my own messages" preferences.
+- Cost controls: per-message character limit, in-memory LRU response cache, and a choice of
+  the multilingual, turbo and flash models.
+- Error handling with request timeouts, backoff retries on rate limits and server errors, and
+  localized notifications for quota, authentication and voice failures.
+- Macro API on `game.modules.get("foundry-tts").api` and a `foundry-tts.skip` message flag.
+
+[Unreleased]: https://github.com/your-username/foundry-tts/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/your-username/foundry-tts/releases/tag/v0.1.0

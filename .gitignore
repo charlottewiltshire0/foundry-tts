@@ -1,0 +1,18 @@
+# Never commit credentials — the ElevenLabs key belongs in Foundry settings only.
+.env
+.env.*
+*.key
+
+# Build output
+module.zip
+dist/
+
+# Dependencies
+node_modules/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log
