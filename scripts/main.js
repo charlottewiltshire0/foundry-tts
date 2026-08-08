@@ -44,9 +44,14 @@ Hooks.on("createChatMessage", (message, _options, userId) => {
     name: message.alias ?? message.speaker?.alias ?? message.author?.name ?? ""
   };
 
+  // A whispered line stays private: only its recipients (and the author) may hear the clip.
+  const recipients = message.whisper?.length
+    ? [...new Set([...message.whisper, speaker.userId].filter(Boolean))]
+    : null;
+
   // Chain rather than await: the hook must stay synchronous for Foundry.
   synthesisQueue = synthesisQueue
-    .then(() => speak(text, { speaker, sourceUserId: speaker.userId }))
+    .then(() => speak(text, { speaker, sourceUserId: speaker.userId, recipients }))
     .catch((err) => reportError(err));
 });
 
@@ -71,7 +76,13 @@ function messageToSpeech(message) {
   }[style];
   if (!allowed || !setting(allowed)) return "";
 
-  const text = sanitizeText(message.content);
+  // A roll renders as a formula table; the flavour plus the total reads far better aloud.
+  const rolls = message.rolls ?? [];
+  const raw = rolls.length
+    ? [message.flavor, rolls.map((roll) => roll.total).join(", ")].filter(Boolean).join(": ")
+    : message.content;
+
+  const text = sanitizeText(raw);
   if (!text) return "";
 
   const limit = setting("maxChars");
@@ -91,9 +102,10 @@ function messageToSpeech(message) {
  * @param {{actorId?: string, userId?: string, name?: string}} [options.speaker]
  * @param {string} [options.voiceId] Overrides voice resolution entirely.
  * @param {string|null} [options.sourceUserId] Author, so listeners can honour "mute my own".
+ * @param {string[]|null} [options.recipients] User IDs allowed to hear it; null means everyone.
  * @returns {Promise<void>}
  */
-export async function speak(text, { speaker = {}, voiceId = null, sourceUserId = null } = {}) {
+export async function speak(text, { speaker = {}, voiceId = null, sourceUserId = null, recipients = null } = {}) {
   const clean = sanitizeText(text);
   if (!clean) throw new ElevenLabsError("FOUNDRY_TTS.Errors.EmptyText");
 
@@ -114,7 +126,7 @@ export async function speak(text, { speaker = {}, voiceId = null, sourceUserId =
     similarityBoost: setting("similarity")
   });
 
-  const payload = { type: "play", ...audio, sourceUserId };
+  const payload = { type: "play", ...audio, sourceUserId, recipients };
   game.socket.emit(SOCKET_EVENT, payload);
   await playAudio(payload); // The emitter does not receive its own socket events.
 }
@@ -127,23 +139,24 @@ function onSocketMessage(payload) {
 
 /**
  * Queue one clip for local playback, honouring this client's mute and volume settings.
- * @param {{base64: string, mime: string, sourceUserId: string|null}} payload
+ * Every path — socket delivery and the emitter's own playback — funnels through here, so
+ * the recipient check lives here too.
+ *
+ * @param {{base64: string, mime: string, sourceUserId: string|null, recipients: string[]|null}} payload
  * @returns {Promise<void>}
  */
-function playAudio({ base64, mime, sourceUserId }) {
+function playAudio({ base64, mime, sourceUserId, recipients }) {
+  // A restricted clip is addressed to specific users; the rest of the table stays silent.
+  if (recipients && !recipients.includes(game.user.id)) return Promise.resolve();
   if (setting("mute")) return Promise.resolve();
   if (setting("muteOwn") && sourceUserId && sourceUserId === game.user.id) return Promise.resolve();
 
   playbackQueue = playbackQueue.then(async () => {
     // Browsers block audio until the user interacts; Foundry resolves this promise then.
-    await game.audio.unlock;
+    await game.audio?.unlock;
 
     const element = new Audio(`data:${mime};base64,${base64}`);
-    element.volume = Math.clamp(
-      setting("volume") * (game.settings.get("core", "globalInterfaceVolume") ?? 1),
-      0,
-      1
-    );
+    element.volume = Math.min(Math.max(setting("volume") * interfaceVolume(), 0), 1);
     try {
       await new Promise((resolve, reject) => {
         element.addEventListener("ended", resolve, { once: true });
@@ -158,6 +171,22 @@ function playAudio({ base64, mime, sourceUserId }) {
   }).catch((err) => console.error(`${MODULE_ID} | playback queue`, err));
 
   return playbackQueue;
+}
+
+/**
+ * Read the core interface volume. Foundry moved it from a world setting to an audio bus
+ * gain node, so try the bus first and fall back to the legacy setting.
+ * @returns {number} A 0-1 multiplier, defaulting to 1 when neither source is available.
+ */
+function interfaceVolume() {
+  const bus = game.audio?.interface?.gain?.value;
+  if (Number.isFinite(bus)) return bus;
+  try {
+    const legacy = game.settings.get("core", "globalInterfaceVolume");
+    return Number.isFinite(legacy) ? legacy : 1;
+  } catch {
+    return 1; // Setting not registered on this core version.
+  }
 }
 
 /**

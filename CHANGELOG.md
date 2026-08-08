@@ -19,7 +19,8 @@ Initial release.
 - Localization in English, Ukrainian and Russian, with automatic language detection of the
   spoken text.
 - Per-message-style toggles for in-character, out-of-character, emote, system, roll and
-  whisper messages.
+  whisper messages. Whispered audio is delivered only to the whisper's recipients and author,
+  and roll messages are read as flavour plus total rather than as a formula table.
 - Client-side volume, mute, and "skip my own messages" preferences.
 - Cost controls: per-message character limit, in-memory LRU response cache, and a choice of
   the multilingual, turbo and flash models.

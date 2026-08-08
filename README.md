@@ -10,7 +10,7 @@ Verified on **Foundry VTT v14** (minimum v13). System agnostic.
 - **Multi-voice** — assign a voice per actor, per user, or per speaker name. Anyone left unassigned is spread deterministically across a fallback pool, so a character keeps the same voice all campaign long.
 - **Synthesized once, heard by all** — the active GM performs the API call and broadcasts the audio over the module socket. Ten players cost the same characters as one.
 - **Trilingual** — interface localized in English, Ukrainian and Russian, with automatic language detection for the spoken text.
-- **Message filtering** — separate toggles for IC, OOC, emotes, system messages, rolls and whispers.
+- **Message filtering** — separate toggles for IC, OOC, emotes, system messages, rolls and whispers. Whispered audio is delivered only to the whisper's recipients.
 - **Per-player control** — every player sets their own volume, can mute narration entirely, or skip their own messages.
 - **Cost control** — a character cap per message, a response cache for repeated lines, and a choice between the multilingual, turbo and flash models.
 - **Robust error handling** — timeouts, retries with backoff on rate limits and server errors, and localized notifications for quota, auth and voice problems.
@@ -75,8 +75,8 @@ An actor ID survives renames, so it is the most durable key. Names are the easie
 | Character limit | World | 300 | Truncates long messages; ElevenLabs bills per character. |
 | Stability / Similarity | World | 0.5 / 0.75 | ElevenLabs voice settings. |
 | Speak IC / OOC / emotes / system | World | on / on / off / off | Which message styles get narrated. |
-| Speak dice rolls | World | off | Roll results and flavour. |
-| Speak whispers | World | off | Off by default — audio is broadcast to everyone, so whispers would stop being private. |
+| Speak dice rolls | World | off | Reads the roll flavour and total. |
+| Speak whispers | World | off | Audio for a whisper reaches only its recipients and the author. |
 | Narration volume | Client | 0.8 | Applied on top of the interface volume. |
 | Mute narration for me | Client | off | Silences playback on one client only. |
 | Do not read my own messages | Client | off | Skips clips from your own messages. |
@@ -136,7 +136,7 @@ Requests are serialized so clips never overlap, and identical text with identica
 
 ## Privacy and cost
 
-- The text of narrated messages is sent to ElevenLabs. Do not enable whisper narration if that matters for your table.
+- The text of narrated messages is sent to ElevenLabs. Whisper narration is off by default; when enabled, the whispered text is sent to ElevenLabs too, though the audio only reaches the whisper's recipients.
 - The API key stays in the GM browser's local storage and is never written to the world.
 - Each narrated message costs characters against your ElevenLabs plan. Use the character limit, keep noisy message types off, and prefer Flash v2.5 to reduce spend.
 
