@@ -2,7 +2,7 @@
   "id": "foundry-tts",
   "title": "Foundry TTS — ElevenLabs Chat Voices",
   "description": "Automatically voices chat messages with ElevenLabs text-to-speech. Every player hears the same audio, each speaker can have their own voice, and the interface is localized in English, Ukrainian and Russian.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "compatibility": {
     "minimum": "13",
     "verified": "14"
@@ -36,7 +36,7 @@
   "socket": true,
   "url": "https://github.com/charlottewiltshire0/foundry-tts",
   "manifest": "https://github.com/charlottewiltshire0/foundry-tts/releases/latest/download/module.json",
-  "download": "https://github.com/charlottewiltshire0/foundry-tts/releases/download/v0.1.0/module.zip",
+  "download": "https://github.com/charlottewiltshire0/foundry-tts/releases/download/v0.1.1/module.zip",
   "license": "LICENSE",
   "readme": "README.md",
   "changelog": "CHANGELOG.md"
