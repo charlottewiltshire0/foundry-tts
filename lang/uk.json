@@ -9,6 +9,8 @@
   "FOUNDRY_TTS.Settings.modelId.Hint": "Eleven v3 найвиразніша; multilingual v2 — безпечний типовий вибір; flash і turbo дешевші та швидші. На v3 схожість не враховується, а стабільність округлюється до низької, природної або високої.",
   "FOUNDRY_TTS.Settings.fishModel.Name": "Модель Fish Audio",
   "FOUNDRY_TTS.Settings.fishModel.Hint": "S2.1 Pro використовується типово. Безкоштовна модель призначена для акаунтів розробника без балансу.",
+  "FOUNDRY_TTS.Settings.fishProxy.Name": "Проксі Fish Audio",
+  "FOUNDRY_TTS.Settings.fishProxy.Hint": "Потрібен, щоб голоси Fish Audio могли озвучувати: Fish відхиляє запити з браузера, тому синтез іде через проксі. Вкажіть його адресу, наприклад https://tts.your-name.workers.dev. Залиште порожнім, якщо користуєтеся лише ElevenLabs. Готовий Cloudflare Worker є в README.",
   "FOUNDRY_TTS.Settings.language.Name": "Мова озвучення",
   "FOUNDRY_TTS.Settings.language.Hint": "Автовизначення розпізнає українську, російську та англійську за текстом повідомлення.",
   "FOUNDRY_TTS.Settings.gmVoice.Name": "Голос майстра",
@@ -86,6 +88,7 @@
   "FOUNDRY_TTS.Errors.BadRequest": "Foundry TTS: сервіс синтезу мовлення відхилив параметри запиту.",
   "FOUNDRY_TTS.Errors.ServerError": "Foundry TTS: сервіс синтезу мовлення зараз недоступний.",
   "FOUNDRY_TTS.Errors.Network": "Foundry TTS: не вдалося зв'язатися із сервісом синтезу мовлення. Перевірте з'єднання.",
+  "FOUNDRY_TTS.Errors.FishBlocked": "Foundry TTS: Fish Audio відхиляє запити на синтез з браузера (CORS), тому для його голосів потрібно заповнити налаштування «Проксі Fish Audio». Список голосів при цьому читається, а голоси ElevenLabs працюють у будь-якому разі.",
   "FOUNDRY_TTS.Errors.Timeout": "Foundry TTS: час очікування запиту на синтез вичерпано.",
   "FOUNDRY_TTS.Errors.Playback": "Foundry TTS: не вдалося відтворити звук. Клікніть у вікні, щоб дозволити аудіо.",
   "FOUNDRY_TTS.Errors.Unexpected": "Foundry TTS: сталася неочікувана помилка. Дивіться консоль браузера."

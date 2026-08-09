@@ -60,6 +60,11 @@ export function registerSettings() {
     onChange: clearCache
   });
 
+  // Fish Audio rejects the browser's CORS preflight on its synthesis endpoint, so its voices
+  // can only speak through a proxy that calls it server to server. Empty means direct, which
+  // works for the voice listing but not for synthesis. README has a Cloudflare Worker for it.
+  register("fishProxy", { type: String, default: "", onChange: clearCache });
+
   register("language", {
     type: String,
     default: "auto",
