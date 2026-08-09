@@ -27,7 +27,7 @@ export class VoiceAssignments extends HandlebarsApplicationMixin(ApplicationV2) 
     return {
       body: {
         template: `modules/${MODULE_ID}/templates/voice-assignments.hbs`,
-        scrollable: [".foundry-tts-rows"]
+        scrollable: [""]
       }
     };
   }
@@ -70,8 +70,8 @@ export class VoiceAssignments extends HandlebarsApplicationMixin(ApplicationV2) 
   }
 
   /** Reveal the free-text box only while the row is set to a custom reference. */
-  async render(options) {
-    await super.render(options);
+  async _onRender(context, options) {
+    await super._onRender(context, options);
     for (const select of this.element.querySelectorAll("[name='voice']")) {
       select.addEventListener("change", () => {
         select.closest(".foundry-tts-row").querySelector("[name='custom']")

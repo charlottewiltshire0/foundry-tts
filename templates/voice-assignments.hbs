@@ -1,67 +1,76 @@
-{{!-- The voice assignment table. Saved as `speaker = voice` records in the voiceMap setting. --}}
+{{!--
+  The voice assignment table. Saved as `speaker = voice` records in the voiceMap setting.
 
-<p class="notes">{{localize "FOUNDRY_TTS.Table.Hint"}}</p>
+  Everything sits inside one wrapper on purpose: a template part must render exactly one
+  top-level element, or ApplicationV2 refuses to render it at all.
+--}}
 
-{{#if empty}}
-  <p class="notification warning">{{localize "FOUNDRY_TTS.Table.NoVoices"}}</p>
-{{/if}}
+<div class="foundry-tts-body">
 
-<table class="foundry-tts-table">
-  <thead>
-    <tr>
-      <th>{{localize "FOUNDRY_TTS.Table.Speaker"}}</th>
-      <th>{{localize "FOUNDRY_TTS.Table.Voice"}}</th>
-      <th class="narrow"></th>
-    </tr>
-  </thead>
+  <p class="notes">{{localize "FOUNDRY_TTS.Table.Hint"}}</p>
 
-  <tbody class="foundry-tts-rows">
-    {{#each rows}}
-      <tr class="foundry-tts-row">
-        <td>
-          <input type="text" name="speaker" value="{{this.speaker}}" list="foundry-tts-speakers"
-                 placeholder="{{localize 'FOUNDRY_TTS.Table.SpeakerPlaceholder'}}">
-        </td>
-        <td>
-          <select name="voice">
-            <option value="">{{localize "FOUNDRY_TTS.Table.NoVoice"}}</option>
-            {{#each this.groups}}
-              <optgroup label="{{this.label}}">
-                {{#each this.options}}
-                  <option value="{{this.value}}" {{#if this.selected}}selected{{/if}}>{{this.label}}</option>
-                {{/each}}
-              </optgroup>
-            {{/each}}
-            <option value="custom" {{#if this.isCustom}}selected{{/if}}>
-              {{localize "FOUNDRY_TTS.Table.Custom"}}
-            </option>
-          </select>
-          <input type="text" name="custom" value="{{this.custom}}" class="{{#unless this.isCustom}}hidden{{/unless}}"
-                 placeholder="{{localize 'FOUNDRY_TTS.Table.CustomPlaceholder'}}">
-        </td>
-        <td class="narrow">
-          <button type="button" class="icon" data-action="remove" data-index="{{this.index}}"
-                  data-tooltip="FOUNDRY_TTS.Table.Remove" aria-label="{{localize 'FOUNDRY_TTS.Table.Remove'}}">
-            <i class="fa-solid fa-trash"></i>
-          </button>
-        </td>
+  {{#if empty}}
+    <p class="notification warning">{{localize "FOUNDRY_TTS.Table.NoVoices"}}</p>
+  {{/if}}
+
+  <table class="foundry-tts-table">
+    <thead>
+      <tr>
+        <th>{{localize "FOUNDRY_TTS.Table.Speaker"}}</th>
+        <th>{{localize "FOUNDRY_TTS.Table.Voice"}}</th>
+        <th class="narrow"></th>
       </tr>
-    {{/each}}
-  </tbody>
-</table>
+    </thead>
 
-<datalist id="foundry-tts-speakers">
-  {{#each speakers}}<option value="{{this}}"></option>{{/each}}
-</datalist>
+    <tbody class="foundry-tts-rows">
+      {{#each rows}}
+        <tr class="foundry-tts-row">
+          <td>
+            <input type="text" name="speaker" value="{{this.speaker}}" list="foundry-tts-speakers"
+                   placeholder="{{localize 'FOUNDRY_TTS.Table.SpeakerPlaceholder'}}">
+          </td>
+          <td>
+            <select name="voice">
+              <option value="">{{localize "FOUNDRY_TTS.Table.NoVoice"}}</option>
+              {{#each this.groups}}
+                <optgroup label="{{this.label}}">
+                  {{#each this.options}}
+                    <option value="{{this.value}}" {{#if this.selected}}selected{{/if}}>{{this.label}}</option>
+                  {{/each}}
+                </optgroup>
+              {{/each}}
+              <option value="custom" {{#if this.isCustom}}selected{{/if}}>
+                {{localize "FOUNDRY_TTS.Table.Custom"}}
+              </option>
+            </select>
+            <input type="text" name="custom" value="{{this.custom}}" class="{{#unless this.isCustom}}hidden{{/unless}}"
+                   placeholder="{{localize 'FOUNDRY_TTS.Table.CustomPlaceholder'}}">
+          </td>
+          <td class="narrow">
+            <button type="button" class="icon" data-action="remove" data-index="{{this.index}}"
+                    data-tooltip="FOUNDRY_TTS.Table.Remove" aria-label="{{localize 'FOUNDRY_TTS.Table.Remove'}}">
+              <i class="fa-solid fa-trash"></i>
+            </button>
+          </td>
+        </tr>
+      {{/each}}
+    </tbody>
+  </table>
 
-<footer class="foundry-tts-footer">
-  <button type="button" data-action="add">
-    <i class="fa-solid fa-plus"></i> {{localize "FOUNDRY_TTS.Table.Add"}}
-  </button>
-  <button type="button" data-action="refresh">
-    <i class="fa-solid fa-rotate"></i> {{localize "FOUNDRY_TTS.Table.Refresh"}}
-  </button>
-  <button type="submit">
-    <i class="fa-solid fa-floppy-disk"></i> {{localize "FOUNDRY_TTS.Table.Save"}}
-  </button>
-</footer>
+  <datalist id="foundry-tts-speakers">
+    {{#each speakers}}<option value="{{this}}"></option>{{/each}}
+  </datalist>
+
+  <footer class="foundry-tts-footer">
+    <button type="button" data-action="add">
+      <i class="fa-solid fa-plus"></i> {{localize "FOUNDRY_TTS.Table.Add"}}
+    </button>
+    <button type="button" data-action="refresh">
+      <i class="fa-solid fa-rotate"></i> {{localize "FOUNDRY_TTS.Table.Refresh"}}
+    </button>
+    <button type="submit">
+      <i class="fa-solid fa-floppy-disk"></i> {{localize "FOUNDRY_TTS.Table.Save"}}
+    </button>
+  </footer>
+
+</div>
