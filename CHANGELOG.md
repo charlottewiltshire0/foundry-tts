@@ -6,6 +6,34 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [0.2.0] — 2026-08-09
+
+### Added
+- Fish Audio (fish.audio) as a second speech service. Both services run at the same time:
+  the voice assigned to a speaker decides which one synthesizes their lines, so an
+  ElevenLabs voice and a Fish Audio voice can sit side by side in the same scene. Keys go
+  in the new **Fish Audio API keys** setting, pooled and failed over like the ElevenLabs
+  ones.
+- A **Fish Audio model** setting: S2.1 Pro, its free developer tier, S2 Pro or S1.
+- A voice assignment table, opened from a button in the module settings. Each row pairs a
+  speaker with a voice chosen from a dropdown of every voice on both accounts, grouped by
+  service, with the world's actor and user names suggested for the speaker. Rows can be
+  added and removed, both accounts re-read on demand, and a voice that is not listed can
+  still be typed in by ID.
+- A voice may name its service, `fish:Old Sailor` or `eleven:Adam`, which settles the case
+  where the same voice name exists on both accounts. Unprefixed names are looked up across
+  both, so existing assignments keep working untouched.
+- `api.voices()`, returning the loaded voices grouped by service.
+
+### Changed
+- `scripts/elevenlabs.js` became `scripts/tts.js`, holding the shared request engine —
+  timeouts, backoff retries, key failover and the response cache — plus a table describing
+  each service's endpoints, request body and error shape. `ElevenLabsError` is now
+  `TtsError`.
+- Voice assignment records split on `=` before `:`, so a voice may carry its own
+  `service:name` prefix. A record separated only by a colon still parses as before.
+- Error messages that named ElevenLabs now name the service that failed, or none.
+
 ## [0.1.1] — 2026-08-08
 
 ### Added
@@ -48,6 +76,7 @@ Initial release.
   localized notifications for quota, authentication and voice failures.
 - Macro API on `game.modules.get("foundry-tts").api` and a `foundry-tts.skip` message flag.
 
-[Unreleased]: https://github.com/charlottewiltshire0/foundry-tts/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/charlottewiltshire0/foundry-tts/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/charlottewiltshire0/foundry-tts/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/charlottewiltshire0/foundry-tts/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/charlottewiltshire0/foundry-tts/releases/tag/v0.1.0

@@ -1,7 +1,8 @@
 /** Module identity and every registered setting. */
 
-import { clearCache } from "./elevenlabs.js";
+import { clearCache } from "./tts.js";
 import { parseVoiceMap } from "./speech.js";
+import { VoiceAssignments } from "./voice-table.js";
 
 export const MODULE_ID = "foundry-tts";
 export const SOCKET_EVENT = `module.${MODULE_ID}`;
@@ -31,6 +32,7 @@ export function registerSettings() {
   // written to the world database where every connected player could read them back.
   // Several keys may be listed; synthesis fails over when one runs out of characters.
   register("apiKeys", { scope: "client", type: String, default: "", onChange: clearCache });
+  register("fishApiKeys", { scope: "client", type: String, default: "", onChange: clearCache });
 
   register("enabled", { type: Boolean, default: true });
 
@@ -42,6 +44,18 @@ export function registerSettings() {
       eleven_multilingual_v2: t("Models.Multilingual"),
       eleven_flash_v2_5: t("Models.Flash"),
       eleven_turbo_v2_5: t("Models.Turbo")
+    },
+    onChange: clearCache
+  });
+
+  register("fishModel", {
+    type: String,
+    default: "s2.1-pro",
+    choices: {
+      "s2.1-pro": t("Models.FishPro"),
+      "s2.1-pro-free": t("Models.FishFree"),
+      "s2-pro": t("Models.FishS2"),
+      s1: t("Models.FishS1")
     },
     onChange: clearCache
   });
@@ -73,6 +87,16 @@ export function registerSettings() {
         ui.notifications?.error(`${game.i18n.localize(t("Errors.VoiceMap"))} ${errors.join(" ")}`);
       }
     }
+  });
+
+  // The assignment table lives in a submenu so the settings form stays a list.
+  game.settings.registerMenu(MODULE_ID, "voiceMapMenu", {
+    name: t("Settings.voiceMapMenu.Name"),
+    label: t("Settings.voiceMapMenu.Label"),
+    hint: t("Settings.voiceMapMenu.Hint"),
+    icon: "fa-solid fa-table-list",
+    type: VoiceAssignments,
+    restricted: true
   });
 
   // `range` renders a slider and clamps the value for us, no manual validation needed.

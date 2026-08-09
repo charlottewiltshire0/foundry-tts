@@ -1,0 +1,35 @@
+/* Voice assignment table. Only what the default sheet styles do not already cover. */
+
+#foundry-tts-voices .foundry-tts-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+#foundry-tts-voices .foundry-tts-table th {
+  text-align: left;
+  padding: 0 0.25rem 0.25rem;
+}
+
+#foundry-tts-voices .foundry-tts-table td {
+  padding: 0.15rem 0.25rem;
+  vertical-align: top;
+}
+
+#foundry-tts-voices .narrow {
+  width: 2.5rem;
+}
+
+/* The free-text box sits under its dropdown, so a long reference does not squash the row. */
+#foundry-tts-voices [name="custom"] {
+  margin-top: 0.15rem;
+}
+
+#foundry-tts-voices .hidden {
+  display: none;
+}
+
+#foundry-tts-voices .foundry-tts-footer {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}

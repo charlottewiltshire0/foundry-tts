@@ -1,14 +1,17 @@
 /**
- * Foundry TTS — voices chat messages through ElevenLabs.
+ * Foundry TTS — voices chat messages through ElevenLabs and Fish Audio.
  *
  * Flow: a message is created -> the single active GM decides whether it should be
  * spoken, synthesizes it once, and broadcasts the audio over the module socket ->
  * every client plays the same clip. Doing the API call exactly once per message
  * keeps the character cost equal to one playback no matter how many players are online.
+ *
+ * Both providers are live at once: the voice assigned to a speaker decides which one
+ * synthesizes that line.
  */
 
 import { MODULE_ID, SOCKET_EVENT, registerSettings, setting } from "./settings.js";
-import { ElevenLabsError, listVoices, synthesize } from "./elevenlabs.js";
+import { DEFAULT_PROVIDER, PROVIDERS, TtsError, listVoices, providerFor, synthesize } from "./tts.js";
 import {
   detectLanguage,
   parseApiKeys,
@@ -23,8 +26,9 @@ import {
 let synthesisQueue = Promise.resolve();
 let playbackQueue = Promise.resolve();
 
-/** Lower cased voice name to voice ID, so settings may name a voice instead of an ID. */
-let voiceCatalog = {};
+/** Per provider: the voices it offers, and lower cased voice name to voice ID. */
+const voiceLists = {};
+const voiceCatalogs = {};
 
 /** Timestamp of the last notification per error key, used to throttle toast spam. */
 const lastNotified = new Map();
@@ -32,33 +36,55 @@ const NOTIFY_COOLDOWN_MS = 15_000;
 
 Hooks.once("init", () => {
   registerSettings();
-  game.modules.get(MODULE_ID).api = { speak, listVoices: fetchVoices, sanitizeText, resolveVoiceId };
+  game.modules.get(MODULE_ID).api = {
+    speak,
+    listVoices: fetchVoices,
+    voices: () => voiceLists,
+    sanitizeText,
+    resolveVoiceId
+  };
 });
 
 Hooks.once("ready", () => {
   game.socket.on(SOCKET_EVENT, onSocketMessage);
   console.log(`${MODULE_ID} | ready`);
   if (!game.users.activeGM?.isSelf) return;
-  if (apiKeys().length) refreshVoiceCatalog();
+  if (configuredProviders().length) refreshVoiceCatalog();
   else notify("info", "FOUNDRY_TTS.Errors.NoApiKey");
 });
 
-/** The configured API keys, in the order they should be tried. */
-function apiKeys() {
-  return parseApiKeys(setting("apiKeys"));
+/** The API keys configured for one provider, in the order they should be tried. */
+function apiKeys(provider) {
+  return parseApiKeys(setting(providerFor(provider).keysSetting));
+}
+
+/** Providers holding at least one key, in declaration order. */
+function configuredProviders() {
+  return Object.keys(PROVIDERS).filter((provider) => apiKeys(provider).length);
 }
 
 /**
- * Load the account's voices so settings can name a voice instead of quoting its ID.
- * A failure is not fatal: names stay unresolved and IDs keep working.
+ * Load every configured provider's voices, so settings can name a voice instead of quoting
+ * its ID and the assignment table has something to list. A provider that fails is not
+ * fatal: its names stay unresolved and its IDs keep working.
+ *
+ * @returns {Promise<Array<object>>} Every voice found, across providers.
  */
 async function refreshVoiceCatalog() {
-  try {
-    const voices = await listVoices({ apiKey: apiKeys() });
-    voiceCatalog = Object.fromEntries(voices.map((voice) => [voice.name.trim().toLowerCase(), voice.id]));
-  } catch (err) {
-    console.warn(`${MODULE_ID} | could not load the voice catalog`, err);
+  const found = [];
+  for (const provider of configuredProviders()) {
+    try {
+      const voices = await listVoices({ provider, apiKey: apiKeys(provider) });
+      voiceLists[provider] = voices;
+      voiceCatalogs[provider] = Object.fromEntries(
+        voices.map((voice) => [voice.name.trim().toLowerCase(), voice.id])
+      );
+      found.push(...voices);
+    } catch (err) {
+      console.warn(`${MODULE_ID} | could not load the ${provider} voice catalog`, err);
+    }
   }
+  return found;
 }
 
 Hooks.on("createChatMessage", (message, _options, userId) => {
@@ -132,14 +158,15 @@ function messageToSpeech(message) {
  * @param {string} text
  * @param {object} [options]
  * @param {{actorId?: string, userId?: string, name?: string}} [options.speaker]
- * @param {string} [options.voiceId] Overrides voice resolution entirely.
+ * @param {string} [options.voiceId] Overrides voice resolution entirely. May be provider
+ *   qualified (`fish:Old Sailor`), otherwise the providers are searched by voice name.
  * @param {string|null} [options.sourceUserId] Author, so listeners can honour "mute my own".
  * @param {string[]|null} [options.recipients] User IDs allowed to hear it; null means everyone.
  * @returns {Promise<void>}
  */
 export async function speak(text, { speaker = {}, voiceId = null, sourceUserId = null, recipients = null } = {}) {
   const clean = sanitizeText(text);
-  if (!clean) throw new ElevenLabsError("FOUNDRY_TTS.Errors.EmptyText");
+  if (!clean) throw new TtsError("FOUNDRY_TTS.Errors.EmptyText");
 
   const { map, errors } = parseVoiceMap(setting("voiceMap"));
   if (errors.length) notify("error", "FOUNDRY_TTS.Errors.VoiceMap", errors.join(" "));
@@ -149,16 +176,19 @@ export async function speak(text, { speaker = {}, voiceId = null, sourceUserId =
     voicePool: parseVoicePool(setting("voicePool")),
     gmVoice: setting("gmVoice")
   });
-  if (!reference) throw new ElevenLabsError("FOUNDRY_TTS.Errors.NoVoice");
-  // Settings may name a voice rather than quote its ID; the catalog maps one to the other.
-  const voice = resolveVoiceRef(reference, voiceCatalog);
+  if (!reference) throw new TtsError("FOUNDRY_TTS.Errors.NoVoice");
+
+  // Settings may name a voice rather than quote its ID, and may name the provider along
+  // with it; the catalogs map one to the other and decide who synthesizes this line.
+  const { provider, voiceId: voice } = resolveVoiceRef(reference, voiceCatalogs, defaultProvider());
 
   const configured = setting("language");
   const audio = await synthesize({
-    apiKey: apiKeys(),
+    provider,
+    apiKey: apiKeys(provider),
     voiceId: voice,
     text: clean,
-    modelId: setting("modelId"),
+    modelId: setting(providerFor(provider).modelSetting),
     languageCode: configured === "auto" ? detectLanguage(clean) : configured,
     stability: setting("stability"),
     similarityBoost: setting("similarity")
@@ -167,6 +197,16 @@ export async function speak(text, { speaker = {}, voiceId = null, sourceUserId =
   const payload = { type: "play", ...audio, sourceUserId, recipients };
   game.socket.emit(SOCKET_EVENT, payload);
   await playAudio(payload); // The emitter does not receive its own socket events.
+}
+
+/**
+ * Provider for a voice that names neither a provider nor a known voice name — the only one
+ * configured, so a Fish-only table never has its raw IDs sent to ElevenLabs.
+ * @returns {string}
+ */
+function defaultProvider() {
+  const configured = configuredProviders();
+  return configured.length === 1 ? configured[0] : DEFAULT_PROVIDER;
 }
 
 /** Route an incoming socket payload; unknown types are ignored on purpose. */
@@ -228,25 +268,19 @@ function interfaceVolume() {
 }
 
 /**
- * Fetch the voices reachable from every configured key and log them as a table — the
- * quickest way for a GM to see what names they can use. Refreshes the name catalog too.
- * @returns {Promise<Array<{id: string, name: string, labels: object}>>}
+ * Refresh every provider's voices and log them as a table — the quickest way for a GM to see
+ * what names they can use. The assignment table calls this to repopulate its dropdown.
+ * @returns {Promise<Array<{id: string, name: string, provider: string, labels: object}>>}
  */
 async function fetchVoices() {
-  try {
-    const voices = await listVoices({ apiKey: apiKeys() });
-    voiceCatalog = Object.fromEntries(voices.map((voice) => [voice.name.trim().toLowerCase(), voice.id]));
-    console.table(voices.map(({ id, name }) => ({ name, id })));
-    return voices;
-  } catch (err) {
-    reportError(err);
-    return [];
-  }
+  const voices = await refreshVoiceCatalog();
+  console.table(voices.map(({ provider, name, id }) => ({ provider, name, id })));
+  return voices;
 }
 
 /** Turn any thrown value into a single localized, throttled notification. */
 function reportError(err) {
-  if (err instanceof ElevenLabsError) {
+  if (err instanceof TtsError) {
     console.warn(`${MODULE_ID} | ${err.i18nKey}`, err.status, err.detail);
     notify("error", err.i18nKey, err.detail);
     return;
