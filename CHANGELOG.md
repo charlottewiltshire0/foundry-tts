@@ -6,6 +6,17 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [0.2.1] — 2026-08-09
+
+### Fixed
+- The voice table did not open: clicking its button in the settings did nothing at all.
+  An ApplicationV2 template part must render exactly one top-level element, and the table
+  rendered four, so rendering threw inside the render promise and the window never
+  appeared. Everything now sits in one container.
+- The dropdown listener that reveals the free-text box moved from a `render()` override to
+  `_onRender`, the documented hook, and the scrollable region is the part root rather than
+  a `<tbody>`, which cannot scroll on its own.
+
 ## [0.2.0] — 2026-08-09
 
 ### Added
@@ -76,7 +87,8 @@ Initial release.
   localized notifications for quota, authentication and voice failures.
 - Macro API on `game.modules.get("foundry-tts").api` and a `foundry-tts.skip` message flag.
 
-[Unreleased]: https://github.com/charlottewiltshire0/foundry-tts/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/charlottewiltshire0/foundry-tts/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/charlottewiltshire0/foundry-tts/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/charlottewiltshire0/foundry-tts/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/charlottewiltshire0/foundry-tts/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/charlottewiltshire0/foundry-tts/releases/tag/v0.1.0
