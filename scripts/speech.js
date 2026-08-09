@@ -5,6 +5,11 @@
  * unit tested with plain Node (see test/speech.test.mjs).
  */
 
+import { DEFAULT_PROVIDER, PROVIDERS } from "./tts.js";
+
+/** Known provider keys, so a `provider:voice` prefix is recognised before any catalog loads. */
+const PROVIDER_IDS = Object.keys(PROVIDERS);
+
 const NAMED_ENTITIES = {
   "&amp;": "&",
   "&lt;": "<",
@@ -77,13 +82,14 @@ export function detectLanguage(text) {
  * which is far easier to hand-edit than JSON. Records are separated by a newline or a
  * semicolon, so the whole map still fits Foundry's single-line settings input:
  *
- *     Gandalf = Adam; Aragorn = Josh
+ *     Gandalf = Adam; Aragorn = fish:Old Sailor
  *     Gandalf: 21m00Tcm4TlvDq8ikWAM
  *     # a comment
  *
- * Either `=` or `:` separates the pair, blank records and `#` comments are ignored, and
- * the voice may be a voice ID or a voice name from the account (resolved later against
- * the catalog). Speaker keys are lower cased so lookups are case insensitive.
+ * `=` separates the pair, a bare `:` is accepted as well, blank records and `#` comments
+ * are ignored, and the voice may be a voice ID or a voice name from the account (resolved
+ * later against the catalog). A voice may name its provider: `fish:Old Sailor`.
+ * Speaker keys are lower cased so lookups are case insensitive.
  *
  * @param {string} raw
  * @returns {{map: Record<string, string>, errors: string[]}} `errors` lists unparsable records.
@@ -96,7 +102,8 @@ export function parseVoiceMap(raw) {
     const line = record.trim();
     if (!line || line.startsWith("#")) continue;
 
-    const separator = line.search(/[=:]/);
+    // `=` wins over `:` so a provider-qualified voice keeps its own colon: `Gandalf = fish:Sam`.
+    const separator = line.includes("=") ? line.indexOf("=") : line.indexOf(":");
     const speaker = separator > 0 ? line.slice(0, separator).trim().toLowerCase() : "";
     const voice = separator > 0 ? line.slice(separator + 1).trim() : "";
     if (!speaker || !voice) {
@@ -109,8 +116,37 @@ export function parseVoiceMap(raw) {
 }
 
 /**
+ * Serialize assignment rows back into the record format the setting stores.
+ * Rows missing a speaker or a voice are dropped — the table always has a blank row at hand.
+ *
+ * @param {Array<{speaker: string, voice: string}>} rows
+ * @returns {string}
+ */
+export function formatVoiceMap(rows) {
+  return rows
+    .map(({ speaker, voice }) => [String(speaker ?? "").trim(), String(voice ?? "").trim()])
+    .filter(([speaker, voice]) => speaker && voice)
+    .map(([speaker, voice]) => `${speaker} = ${voice}`)
+    .join("\n");
+}
+
+/**
+ * Choose between a table row's dropdown and its free-text box. The box only counts when the
+ * dropdown sits on "custom", which is how an unknown or hand-written reference survives a
+ * round trip through the table.
+ *
+ * @param {string} selected Dropdown value, or "custom".
+ * @param {string} custom Free-text value.
+ * @returns {string}
+ */
+export function pickVoice(selected, custom) {
+  const choice = String(selected ?? "").trim();
+  return choice === "custom" ? String(custom ?? "").trim() : choice;
+}
+
+/**
  * Split a comma, semicolon or newline separated voice list into a clean pool.
- * Entries may be voice IDs or voice names.
+ * Entries may be voice IDs or voice names, each optionally provider-qualified.
  * @param {string} raw
  * @returns {string[]}
  */
@@ -135,16 +171,49 @@ export function parseApiKeys(raw) {
 }
 
 /**
- * Turn a configured voice reference into a real voice ID. Users may write either the ID
- * or the voice's name as shown in their ElevenLabs account.
+ * Split a `provider:voice` reference. The prefix is optional and only recognised when it
+ * names a known provider, so an unprefixed ElevenLabs ID and a voice name containing a
+ * colon both survive unchanged.
  *
  * @param {string} reference
- * @param {Record<string, string>} catalog Lower cased voice name to voice ID.
- * @returns {string} The resolved ID, or the reference unchanged when it is not a known name.
+ * @param {string[]} [providers] Known provider keys.
+ * @returns {{provider: string|null, voice: string}} `provider` is null when unqualified.
  */
-export function resolveVoiceRef(reference, catalog = {}) {
+export function splitVoiceRef(reference, providers = PROVIDER_IDS) {
   const value = String(reference ?? "").trim();
-  return catalog[value.toLowerCase()] ?? value;
+  const colon = value.indexOf(":");
+  if (colon <= 0) return { provider: null, voice: value };
+
+  const prefix = value.slice(0, colon).trim().toLowerCase();
+  if (!providers.includes(prefix)) return { provider: null, voice: value };
+  return { provider: prefix, voice: value.slice(colon + 1).trim() };
+}
+
+/**
+ * Turn a configured voice reference into a real provider and voice ID. Users may write the
+ * ID or the voice's name as shown in their account, optionally prefixed with the provider
+ * (`fish:Old Sailor`). Without a prefix, the name is looked up across every catalog and an
+ * unrecognised value is left to the fallback provider.
+ *
+ * A prefix is honoured even when that provider's catalog never loaded, so a failed listing
+ * cannot silently send a Fish Audio voice to ElevenLabs.
+ *
+ * @param {string} reference
+ * @param {Record<string, Record<string, string>>} [catalogs] Provider to lower cased name → ID.
+ * @param {string} [fallbackProvider] Provider for references that name none.
+ * @returns {{provider: string, voiceId: string}}
+ */
+export function resolveVoiceRef(reference, catalogs = {}, fallbackProvider = DEFAULT_PROVIDER) {
+  const { provider, voice } = splitVoiceRef(reference);
+  const name = voice.toLowerCase();
+
+  if (provider) return { provider, voiceId: catalogs[provider]?.[name] ?? voice };
+  // Unqualified: whichever provider knows this voice name owns it, default order first.
+  for (const key of PROVIDER_IDS) {
+    const id = catalogs[key]?.[name];
+    if (id) return { provider: key, voiceId: id };
+  }
+  return { provider: fallbackProvider, voiceId: voice };
 }
 
 /**
