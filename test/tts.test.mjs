@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { PROVIDERS, errorKeyForStatus, mimeFor, providerFor, voiceSettingsFor } from "../scripts/tts.js";
+import { PROVIDERS, errorKeyForStatus, mimeFor, providerFor, viaProxy, voiceSettingsFor } from "../scripts/tts.js";
 
 test("voiceSettingsFor keeps both knobs for v2-family models", () => {
   assert.deepEqual(voiceSettingsFor("eleven_multilingual_v2", 0.3, 0.9), {
@@ -89,6 +89,45 @@ test("each provider builds the request its API documents", () => {
     mp3_bitrate: 64,
     normalize: true
   });
+});
+
+test("the Fish model header is omitted when no model applies", () => {
+  // `model` is not in the CORS allow-list Fish returns, so sending it on the voice listing
+  // fails the preflight and the catalog never loads. Only the synthesis call carries it.
+  assert.deepEqual(PROVIDERS.fish.headers("secret", ""), { Authorization: "Bearer secret" });
+  assert.deepEqual(PROVIDERS.fish.headers("secret", undefined), { Authorization: "Bearer secret" });
+});
+
+test("viaProxy swaps the origin and keeps the path and query", () => {
+  const tts = "https://api.fish.audio/v1/tts";
+  const list = "https://api.fish.audio/model?self=true&page_size=100";
+
+  assert.equal(viaProxy(tts, "https://tts.example.workers.dev"), "https://tts.example.workers.dev/v1/tts");
+  // A trailing slash is what a GM pastes out of a browser bar; it must not double up.
+  assert.equal(viaProxy(tts, "https://tts.example.workers.dev/"), "https://tts.example.workers.dev/v1/tts");
+  assert.equal(viaProxy(tts, "  https://tts.example.workers.dev  "), "https://tts.example.workers.dev/v1/tts");
+  assert.equal(
+    viaProxy(list, "https://tts.example.workers.dev"),
+    "https://tts.example.workers.dev/model?self=true&page_size=100"
+  );
+
+  // No proxy configured means call the service directly, which is right for ElevenLabs.
+  assert.equal(viaProxy(tts), tts);
+  assert.equal(viaProxy(tts, ""), tts);
+  assert.equal(viaProxy(tts, "   "), tts);
+  assert.equal(viaProxy(tts, null), tts);
+});
+
+test("only Fish Audio declares a proxy setting, since ElevenLabs answers browsers itself", () => {
+  assert.equal(PROVIDERS.fish.proxySetting, "fishProxy");
+  assert.equal(PROVIDERS.eleven.proxySetting, undefined);
+});
+
+test("a transport failure names the provider's likely cause", () => {
+  // Fish never reaches the network from a browser: its preflight is rejected. Reporting
+  // "check your connection" there sends a GM chasing a network problem they do not have.
+  assert.equal(PROVIDERS.fish.networkKey, "FOUNDRY_TTS.Errors.FishBlocked");
+  assert.equal(PROVIDERS.eleven.networkKey, undefined);
 });
 
 test("each provider reads its own voice listing shape", () => {

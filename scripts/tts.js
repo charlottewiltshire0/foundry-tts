@@ -129,9 +129,16 @@ export const PROVIDERS = {
     label: "Fish Audio",
     keysSetting: "fishApiKeys",
     modelSetting: "fishModel",
+    // Only Fish needs one: ElevenLabs answers browser requests itself. See viaProxy.
+    proxySetting: "fishProxy",
     defaultFormat: "mp3",
-    // The model is chosen per request through a header rather than in the body.
-    headers: (key, modelId) => ({ Authorization: `Bearer ${key}`, model: modelId }),
+    // The model is chosen per request through a header rather than in the body. It is sent
+    // only when there is one: `model` is absent from the CORS allow-list Fish returns, so
+    // putting it on the voice listing fails the preflight and blocks the whole catalog.
+    headers: (key, modelId) => ({
+      Authorization: `Bearer ${key}`,
+      ...(modelId ? { model: modelId } : {})
+    }),
     ttsUrl: () => "https://api.fish.audio/v1/tts",
     ttsBody: ({ text, voiceId }) => ({
       text,
@@ -154,9 +161,34 @@ export const PROVIDERS = {
     // Fish spends credit rather than characters, so "no payment" is an exhausted balance.
     errorKey: (status, code) =>
       status === 402 ? "FOUNDRY_TTS.Errors.QuotaExceeded" : errorKeyForStatus(status, code),
+    // Fish checks the Authorization header before it applies its CORS rules, so the
+    // credential-free preflight the browser sends to /v1/tts comes back 401 with no
+    // allow-origin header and the request never leaves the browser. At the fetch layer that
+    // is indistinguishable from a dropped connection, so name the likely cause instead of
+    // telling a GM with a working connection to check it.
+    networkKey: "FOUNDRY_TTS.Errors.FishBlocked",
     mime: () => "audio/mpeg"
   }
 };
+
+/**
+ * Point a provider URL at a proxy, keeping the path and query so one proxy serves every
+ * endpoint. Fish Audio needs this: it checks the Authorization header before applying its
+ * CORS rules, so the credential-free preflight the browser sends to /v1/tts comes back 401
+ * with no allow-origin header and the request never leaves the browser. A proxy calls Fish
+ * server to server, where CORS does not apply, and answers the browser with the headers it
+ * wants. See README for a Cloudflare Worker that does exactly this.
+ *
+ * @param {string} url Provider URL.
+ * @param {string} [proxy] Proxy origin, with or without a trailing slash. Empty means direct.
+ * @returns {string}
+ */
+export function viaProxy(url, proxy = "") {
+  const base = String(proxy ?? "").trim().replace(/\/+$/, "");
+  if (!base) return url;
+  const { pathname, search } = new URL(url);
+  return `${base}${pathname}${search}`;
+}
 
 /** Resolve a provider id to its descriptor, falling back rather than throwing. */
 export function providerFor(id) {
@@ -237,7 +269,8 @@ export async function synthesize({
   languageCode = null,
   outputFormat = null,
   stability = 0.5,
-  similarityBoost = 0.75
+  similarityBoost = 0.75,
+  proxy = ""
 }) {
   const api = providerFor(provider);
   const keys = orderKeys((Array.isArray(apiKey) ? apiKey : [apiKey]).filter(Boolean));
@@ -252,7 +285,7 @@ export async function synthesize({
   const cached = readCache(cacheKey);
   if (cached) return cached;
 
-  const url = api.ttsUrl(voiceId, format);
+  const url = viaProxy(api.ttsUrl(voiceId, format), proxy);
   const body = api.ttsBody({
     text, voiceId, modelId, languageCode, outputFormat: format, stability, similarityBoost
   });
@@ -299,16 +332,20 @@ async function withRetries(operation) {
  * @returns {Promise<Array<{id: string, name: string, provider: string, labels: object}>>}
  * @throws {TtsError} Only when no key returned anything.
  */
-export async function listVoices({ provider = DEFAULT_PROVIDER, apiKey }) {
+export async function listVoices({ provider = DEFAULT_PROVIDER, apiKey, proxy = "" }) {
   const api = providerFor(provider);
   const keys = orderKeys((Array.isArray(apiKey) ? apiKey : [apiKey]).filter(Boolean));
   if (!keys.length) throw new TtsError("FOUNDRY_TTS.Errors.NoApiKey");
 
+  // The listing endpoint already answers browsers directly (its CORS headers are fine); a
+  // configured proxy is only exercised here if it also forwards GET, but routing both calls
+  // the same way keeps one proxy from behaving differently per endpoint for no clear reason.
+  const url = viaProxy(api.voicesUrl(), proxy);
   const byId = new Map();
   let lastError = null;
   for (const key of keys) {
     try {
-      const response = await send(api, api.voicesUrl(), key, "", {
+      const response = await send(api, url, key, "", {
         method: "GET",
         accept: "application/json"
       });
@@ -344,7 +381,7 @@ async function send(api, url, apiKey, modelId, { method, accept, body }) {
     if (err instanceof TtsError) throw err;
     const key = err?.name === "AbortError"
       ? "FOUNDRY_TTS.Errors.Timeout"
-      : "FOUNDRY_TTS.Errors.Network";
+      : api.networkKey ?? "FOUNDRY_TTS.Errors.Network";
     throw new TtsError(key, { detail: err?.message ?? String(err) });
   } finally {
     clearTimeout(timer);

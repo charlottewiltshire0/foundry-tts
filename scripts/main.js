@@ -51,6 +51,9 @@ Hooks.once("ready", () => {
   if (!game.users.activeGM?.isSelf) return;
   if (configuredProviders().length) refreshVoiceCatalog();
   else notify("info", "FOUNDRY_TTS.Errors.NoApiKey");
+  // Fish voices list fine but cannot speak from a browser without a proxy, so a table set up
+  // around them looks healthy until the first line fails. Say it once, up front, instead.
+  if (apiKeys("fish").length && !proxyFor("fish")) notify("warn", "FOUNDRY_TTS.Errors.FishBlocked");
 });
 
 /** The API keys configured for one provider, in the order they should be tried. */
@@ -61,6 +64,12 @@ function apiKeys(provider) {
 /** Providers holding at least one key, in declaration order. */
 function configuredProviders() {
   return Object.keys(PROVIDERS).filter((provider) => apiKeys(provider).length);
+}
+
+/** The proxy configured for one provider, or "" for a direct call. */
+function proxyFor(provider) {
+  const { proxySetting } = providerFor(provider);
+  return proxySetting ? setting(proxySetting) : "";
 }
 
 /**
@@ -74,7 +83,11 @@ async function refreshVoiceCatalog() {
   const found = [];
   for (const provider of configuredProviders()) {
     try {
-      const voices = await listVoices({ provider, apiKey: apiKeys(provider) });
+      const voices = await listVoices({
+        provider,
+        apiKey: apiKeys(provider),
+        proxy: proxyFor(provider)
+      });
       voiceLists[provider] = voices;
       voiceCatalogs[provider] = Object.fromEntries(
         voices.map((voice) => [voice.name.trim().toLowerCase(), voice.id])
@@ -191,7 +204,8 @@ export async function speak(text, { speaker = {}, voiceId = null, sourceUserId =
     modelId: setting(providerFor(provider).modelSetting),
     languageCode: configured === "auto" ? detectLanguage(clean) : configured,
     stability: setting("stability"),
-    similarityBoost: setting("similarity")
+    similarityBoost: setting("similarity"),
+    proxy: proxyFor(provider)
   });
 
   const payload = { type: "play", ...audio, sourceUserId, recipients };

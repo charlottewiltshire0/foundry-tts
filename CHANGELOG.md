@@ -6,6 +6,31 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [0.2.2] — 2026-08-09
+
+### Added
+- A **Fish Audio proxy** setting, and with it Fish Audio narration that actually plays. Fish
+  checks the `Authorization` header before it applies its CORS rules, so the credential-free
+  preflight a browser sends ahead of a cross-origin request comes back `401` with no
+  allow-origin header, and the synthesis request never leaves the browser. No module code can
+  avoid this: the key is accepted in that header alone, so the preflight cannot be skipped,
+  and the WebSocket endpoint authenticates in a handshake header a browser cannot set either.
+  Pointing the setting at a forwarder routes synthesis server to server, where CORS does not
+  apply; the README carries a Cloudflare Worker that needs no machine of your own. ElevenLabs
+  sends `access-control-allow-origin: *` and is still called directly.
+
+### Fixed
+- The Fish Audio voice catalog never loaded, so its voices could be missing from the
+  assignment table even with a valid key. Every Fish request carried the `model` header,
+  including the voice listing, which has no model to name and so sent the header empty —
+  and `model` is absent from the allow-list Fish returns, which fails the preflight and makes
+  the browser drop the request. The header now goes only with the synthesis call that needs it.
+- A blocked Fish Audio request reported "could not reach the speech service, check your
+  connection", sending a GM after a network fault they do not have: at the `fetch` layer a
+  rejected preflight is indistinguishable from a dropped connection. Fish transport failures
+  now name the proxy as the likely cause, and a GM who has a Fish key but no proxy is told
+  once at startup rather than after the first line fails to speak.
+
 ## [0.2.1] — 2026-08-09
 
 ### Fixed
@@ -87,7 +112,8 @@ Initial release.
   localized notifications for quota, authentication and voice failures.
 - Macro API on `game.modules.get("foundry-tts").api` and a `foundry-tts.skip` message flag.
 
-[Unreleased]: https://github.com/charlottewiltshire0/foundry-tts/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/charlottewiltshire0/foundry-tts/compare/v0.2.2...HEAD
+[0.2.2]: https://github.com/charlottewiltshire0/foundry-tts/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/charlottewiltshire0/foundry-tts/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/charlottewiltshire0/foundry-tts/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/charlottewiltshire0/foundry-tts/compare/v0.1.0...v0.1.1

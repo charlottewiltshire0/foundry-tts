@@ -89,6 +89,7 @@ Resolution order: explicit assignment → GM voice (for GM narration) → fallba
 | Enable chat narration | World | on | Master switch. |
 | ElevenLabs model | World | Multilingual v2 | Quality vs. speed and cost. Eleven v3, multilingual v2, flash v2.5, turbo v2.5. |
 | Fish Audio model | World | S2.1 Pro | S2.1 Pro, its free developer tier, S2 Pro or S1. |
+| Fish Audio proxy | World | — | Required for Fish Audio voices to speak; see [Fish Audio needs a proxy](#fish-audio-needs-a-proxy). Ignored by ElevenLabs. |
 | Speech language | World | Auto | Force a language or detect it per message. |
 | Fallback voice pool | World | — | Voices for unmapped speakers, from either service. |
 | Voice assignments | World | — | Explicit speaker to voice mapping, edited through the voice table. |
@@ -175,6 +176,38 @@ Requests are serialized so clips never overlap, and identical text with identica
 | The voice table lists only one service | The other service has no API key, or its key was rejected. Add the key, then press *Refresh voices*. |
 | The wrong service speaks a line | The same voice name exists on both accounts. Prefix it, `fish:Old Sailor` or `eleven:Adam`. |
 | "No voice is assigned" | Both the voice map and the fallback pool are empty. |
+| Fish Audio voices list but never speak | The *Fish Audio proxy* setting is empty. See below. |
+
+### Fish Audio needs a proxy
+
+Fish Audio checks the `Authorization` header before it applies its CORS rules. The preflight a browser sends ahead of a cross-origin request deliberately carries no credentials, so Fish answers it `401` with no `access-control-allow-origin` header, and the browser drops the request before it is sent. Nothing in a Foundry module can change this: the credential is only accepted in that header, so the preflight cannot be avoided, and the WebSocket endpoint takes auth in a handshake header a browser cannot set either. Their voice listing is unaffected — that endpoint answers preflights correctly, which is why voices appear but never speak. ElevenLabs sends `access-control-allow-origin: *` and needs no proxy.
+
+A proxy fixes it because server-to-server calls have no CORS. Any small forwarder works; a Cloudflare Worker is free and needs no machine of your own. Create a Worker, paste this, and put its address in *Fish Audio proxy*:
+
+```js
+export default {
+  async fetch(request) {
+    const origin = request.headers.get("Origin") ?? "";
+    // Only your Foundry server may use this proxy — it forwards your paid API key.
+    const allowed = ["https://foundry.example.com", "http://localhost:30000"];
+    const cors = allowed.includes(origin)
+      ? { "access-control-allow-origin": origin, "access-control-allow-headers": "Authorization, Content-Type, model", "access-control-allow-methods": "GET, POST, OPTIONS", "vary": "Origin" }
+      : null;
+    if (!cors) return new Response("Forbidden origin", { status: 403 });
+    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
+
+    const url = new URL(request.url);
+    const upstream = await fetch(`https://api.fish.audio${url.pathname}${url.search}`, {
+      method: request.method,
+      headers: request.headers,
+      body: request.method === "GET" ? undefined : request.body
+    });
+    return new Response(upstream.body, { status: upstream.status, headers: { ...Object.fromEntries(upstream.headers), ...cors } });
+  }
+};
+```
+
+Replace `foundry.example.com` with your own address. The origin allowlist matters: without it, anyone who finds the Worker can spend your Fish Audio credit. The key still travels from the GM browser through the Worker, so use HTTPS for Foundry if it is reachable from the internet.
 | Audio fails on first message | Browser autoplay policy; click anywhere in the window once. |
 | Only the GM hears audio | Other clients have muted narration, or their volume is at zero. |
 

@@ -9,6 +9,8 @@
   "FOUNDRY_TTS.Settings.modelId.Hint": "Eleven v3 is the most expressive; multilingual v2 is the safe default; flash and turbo are cheaper and faster. Similarity is ignored on v3, and its stability snaps to low, natural or high.",
   "FOUNDRY_TTS.Settings.fishModel.Name": "Fish Audio model",
   "FOUNDRY_TTS.Settings.fishModel.Hint": "S2.1 Pro is the default. The free tier model is for developer accounts without credit.",
+  "FOUNDRY_TTS.Settings.fishProxy.Name": "Fish Audio proxy",
+  "FOUNDRY_TTS.Settings.fishProxy.Hint": "Required for Fish Audio voices to speak: Fish refuses browser requests, so synthesis has to go through a proxy. Enter its address, for example https://tts.your-name.workers.dev. Leave empty if you only use ElevenLabs. See the README for a ready-made Cloudflare Worker.",
   "FOUNDRY_TTS.Settings.language.Name": "Speech language",
   "FOUNDRY_TTS.Settings.language.Hint": "Auto detects Ukrainian, Russian and English from the message text.",
   "FOUNDRY_TTS.Settings.gmVoice.Name": "Game master voice",
@@ -86,6 +88,7 @@
   "FOUNDRY_TTS.Errors.BadRequest": "Foundry TTS: the speech service rejected the request parameters.",
   "FOUNDRY_TTS.Errors.ServerError": "Foundry TTS: the speech service is currently unavailable.",
   "FOUNDRY_TTS.Errors.Network": "Foundry TTS: could not reach the speech service. Check your connection.",
+  "FOUNDRY_TTS.Errors.FishBlocked": "Foundry TTS: Fish Audio refuses synthesis requests made from a browser (CORS), so its voices need the Fish Audio proxy setting filled in. Its voices still list, and ElevenLabs voices work either way.",
   "FOUNDRY_TTS.Errors.Timeout": "Foundry TTS: the synthesis request timed out.",
   "FOUNDRY_TTS.Errors.Playback": "Foundry TTS: audio playback failed. Click anywhere in the window to allow sound.",
   "FOUNDRY_TTS.Errors.Unexpected": "Foundry TTS: an unexpected error occurred. See the browser console."
